@@ -34,7 +34,7 @@ do $$ declare t text; begin
 end $$;
 
 insert into public.app_admins (user_id)
-select id from auth.users where email = 'YOUR_EMAIL@example.com'
+select id from auth.users where email = 'pwcargo.admin@gmail.com'
 on conflict do nothing;
 
 -- ต้องได้ 1 แถว ถ้าได้ 0 แปลว่าอีเมลไม่ตรง
