@@ -1,0 +1,526 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#000000" />
+  <title>PW Cargo - งานคัดแยกและรายงานส่งมอบ</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="topbar no-print">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-mark">PW</div>
+        <div>
+          <p class="brand-name">PW Cargo</p>
+          <p class="brand-sub">คัดแยกของ · พิมพ์ใบปะหน้า · รายงานส่งมอบ</p>
+        </div>
+      </div>
+      <div class="topbar-right">
+        <div class="conn" id="connBadge" title="สถานะการเชื่อมต่อ">
+          <span class="dot warn" id="connDot"></span>
+          <span id="connText">ยังไม่เชื่อมต่อฐานข้อมูล</span>
+        </div>
+        <button class="btn btn-sm" id="btnReload" type="button">โหลดข้อมูลใหม่</button>
+      </div>
+    </div>
+    <nav class="nav" aria-label="เมนูหลัก">
+      <button class="nav-btn active" data-tab="entry"><span class="long">บันทึกรายการ</span><span class="short">บันทึก</span></button>
+      <button class="nav-btn" data-tab="labels"><span class="long">พิมพ์ใบปะหน้า A4</span><span class="short">ใบปะหน้า</span></button>
+      <button class="nav-btn" data-tab="report"><span class="long">รายงานส่งมอบ</span><span class="short">รายงาน</span></button>
+      <button class="nav-btn" data-tab="customers"><span class="long">ลูกค้า</span><span class="short">ลูกค้า</span></button>
+      <button class="nav-btn" data-tab="settings" hidden><span class="long">ตั้งค่า / นำเข้า</span><span class="short">ตั้งค่า</span></button>
+    </nav>
+  </header>
+
+  <main class="wrap">
+    <!-- ENTRY -->
+    <section class="panel active" id="panel-entry">
+      <div class="page-head">
+        <div>
+          <h1 class="page-title">บันทึกรายการจัดส่ง</h1>
+          <p class="page-desc">ค้นหาลูกค้าจากรหัส/ชื่อ/เบอร์ แล้วบันทึกลงฐานข้อมูลกลาง (คนอื่นเห็นรายการเดียวกัน)</p>
+        </div>
+        <div class="field" style="margin:0;min-width:180px">
+          <label for="entryDate">วันที่ทำงาน</label>
+          <input type="date" id="entryDate" />
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-h">
+            <h3>ข้อมูลรายการ</h3>
+            <button class="btn btn-sm btn-ghost" type="button" id="btnClearForm">ล้างฟอร์ม</button>
+          </div>
+          <div class="card-b">
+            <form id="deliveryForm" autocomplete="off">
+              <div class="field">
+                <label for="custSearch">ค้นหาลูกค้า (รหัส / ชื่อ / เบอร์)</label>
+                <input type="text" id="custSearch" placeholder="พิมพ์เพื่อค้นหา เช่น PW-TT604 หรือ ชื่อ" />
+                <div id="custSearchResults" class="item-list" style="max-height:220px;overflow:auto;margin-top:6px;border:1px solid var(--line-soft);border-radius:8px;padding:0 10px;display:none"></div>
+              </div>
+
+              <div class="row">
+                <div class="field">
+                  <label for="fCode">รหัสลูกค้า <span class="req">*</span></label>
+                  <input type="text" id="fCode" required placeholder="เช่น PW-TT604" />
+                </div>
+                <div class="field">
+                  <label for="fGroup">กลุ่ม</label>
+                  <select id="fGroup">
+                    <option value="PW">PW</option>
+                    <option value="KD">KD</option>
+                    <option value="GN">GN</option>
+                    <option value="อื่นๆ">อื่นๆ</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="row">
+                <div class="field">
+                  <label for="fName">ชื่อลูกค้า <span class="req">*</span></label>
+                  <input type="text" id="fName" required />
+                </div>
+                <div class="field">
+                  <label for="fPhone">เบอร์โทร</label>
+                  <input type="tel" id="fPhone" />
+                </div>
+              </div>
+
+              <div class="field">
+                <label for="fAddress">ที่อยู่จัดส่ง <span class="req">*</span></label>
+                <textarea id="fAddress" rows="2" required></textarea>
+              </div>
+
+              <div class="row">
+                <div class="field">
+                  <label for="fCarrier">ขนส่ง</label>
+                  <input type="text" id="fCarrier" list="carrierList" placeholder="เลือกหรือพิมพ์เอง" />
+                  <datalist id="carrierList"></datalist>
+                </div>
+                <div class="field">
+                  <label for="fCarrierGroup">ประเภทขนส่ง</label>
+                  <select id="fCarrierGroup">
+                    <option value="ขนส่ง">ขนส่ง</option>
+                    <option value="แฟลช">แฟลช</option>
+                    <option value="แกร๊ป">แกร๊ป</option>
+                    <option value="อื่นๆ">อื่นๆ</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="row-3">
+                <div class="field">
+                  <label for="fTrip">คัน/เที่ยว</label>
+                  <select id="fTrip"><option value="">- เลือก -</option></select>
+                </div>
+                <div class="field">
+                  <label for="fRound">รอบรถ</label>
+                  <select id="fRound"><option value="">- เลือก -</option></select>
+                </div>
+                <div class="field">
+                  <label for="fBoxId">ID กล่อง</label>
+                  <input type="text" id="fBoxId" placeholder="เช่น BOX-001" />
+                  <div class="hint">หลายกล่อง: คั่นด้วย , หรือขึ้นบรรทัดใหม่</div>
+                </div>
+                <div class="field">
+                  <label for="fQty">จำนวน (ชิ้น)</label>
+                  <input type="number" id="fQty" min="1" value="1" />
+                </div>
+              </div>
+
+              <div class="row">
+                <div class="field">
+                  <label for="fProductCode">รหัสสินค้า (ถ้ามี)</label>
+                  <input type="text" id="fProductCode" />
+                </div>
+                <div class="field">
+                  <label for="fStatus">สถานะ</label>
+                  <select id="fStatus">
+                    <option value="ของอยู่โกดัง">ของอยู่โกดัง</option>
+                    <option value="กำลังส่ง">กำลังส่ง</option>
+                    <option value="ส่งแล้ว">ส่งแล้ว</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="field">
+                <label for="fNote">หมายเหตุ</label>
+                <input type="text" id="fNote" placeholder="เช่น มีพันรวมกัน +3" />
+              </div>
+
+              <input type="hidden" id="editingId" value="" />
+              <div class="btn-row mt-12">
+                <button type="submit" class="btn btn-primary" id="btnSaveDelivery">บันทึกรายการ</button>
+                <button type="button" class="btn" id="btnCancelEdit" style="display:none">ยกเลิกแก้ไข</button>
+                <span class="small muted" id="saveHint"></span>
+              </div>
+            </form>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-h">
+            <h3>รายการวันที่เลือก <span class="muted" id="entryCount">(0)</span></h3>
+            <div class="chips" id="entryGroupChips">
+              <button type="button" class="chip active" data-group="ALL">ทั้งหมด</button>
+              <button type="button" class="chip" data-group="PW">PW</button>
+              <button type="button" class="chip" data-group="KD">KD</button>
+              <button type="button" class="chip" data-group="GN">GN</button>
+            </div>
+          </div>
+          <div class="card-b">
+            <div class="field" style="margin-bottom:10px">
+              <input type="text" id="entryFilterText" placeholder="กรองในรายการ (รหัส/ชื่อ/ID กล่อง)" />
+            </div>
+            <div id="entryList" class="item-list">
+              <div class="empty">ยังไม่มีรายการในวันที่นี้</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- LABELS -->
+    <section class="panel" id="panel-labels">
+      <div class="page-head no-print">
+        <div>
+          <h1 class="page-title">พิมพ์ใบปะหน้า A4</h1>
+          <p class="page-desc">เลือกวันที่และกลุ่ม แล้วพิมพ์ใบปะหน้า 2 คอลัมน์บนกระดาษ A4</p>
+        </div>
+        <div class="btn-row">
+          <button class="btn btn-primary" type="button" id="btnPrintLabels">พิมพ์ A4</button>
+        </div>
+      </div>
+
+      <div class="card no-print mb-12" style="margin-bottom:14px">
+        <div class="card-b">
+          <div class="toolbar">
+            <div class="field">
+              <label for="labelDate">วันที่</label>
+              <input type="date" id="labelDate" />
+            </div>
+            <div class="field">
+              <label>กลุ่มลูกค้า</label>
+              <div class="chips" id="labelGroupChips">
+                <button type="button" class="chip active" data-group="PW">PW</button>
+                <button type="button" class="chip" data-group="KD">KD</button>
+                <button type="button" class="chip" data-group="GN">GN</button>
+                <button type="button" class="chip" data-group="ALL">ทั้งหมด</button>
+              </div>
+            </div>
+            <div class="field">
+              <label for="labelTrip">คัน/เที่ยว</label>
+              <select id="labelTrip"><option value="ALL">ทุกคัน</option></select>
+            </div>
+            <div class="field">
+              <label for="labelRound">รอบรถ</label>
+              <select id="labelRound"><option value="ALL">ทุกรอบ</option></select>
+            </div>
+            <div class="field">
+              <label for="labelCarrier">ขนส่ง</label>
+              <select id="labelCarrier"><option value="ALL">ทุกขนส่ง</option></select>
+            </div>
+            <div class="field">
+              <label>&nbsp;</label>
+              <label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:400">
+                <input type="checkbox" id="labelRepeatQty" /> พิมพ์ซ้ำตามจำนวนชิ้น
+              </label>
+            </div>
+          </div>
+          <div class="small muted" id="labelSummary">พบ 0 รายการ</div>
+        </div>
+      </div>
+
+      <div class="label-sheet">
+        <div class="small muted no-print" style="margin-bottom:8px">ตัวอย่างใบปะหน้า (ขนาดจริงตอนพิมพ์ A4)</div>
+        <div id="labelGrid" class="a4-grid"></div>
+      </div>
+    </section>
+
+    <!-- REPORT -->
+    <section class="panel" id="panel-report">
+      <div class="page-head no-print">
+        <div>
+          <h1 class="page-title">รายงานส่งมอบ</h1>
+          <p class="page-desc">สรุปรายการตามวันที่/กลุ่ม/คัน/รอบรถ/ขนส่ง สำหรับส่งหัวหน้า (พิมพ์หรือคัดลอก)</p>
+        </div>
+        <div class="btn-row">
+          <button class="btn" type="button" id="btnCopyReport">คัดลอกข้อความ</button>
+          <button class="btn btn-primary" type="button" id="btnPrintReport">พิมพ์รายงาน</button>
+        </div>
+      </div>
+
+      <div class="card no-print" style="margin-bottom:14px">
+        <div class="card-b">
+          <div class="toolbar">
+            <div class="field">
+              <label for="reportDate">วันที่</label>
+              <input type="date" id="reportDate" />
+            </div>
+            <div class="field">
+              <label for="reportGroup">กลุ่มลูกค้า</label>
+              <select id="reportGroup">
+                <option value="ALL">ทั้งหมด</option>
+                <option value="PW">PW</option>
+                <option value="KD">KD</option>
+                <option value="GN">GN</option>
+                <option value="อื่นๆ">อื่นๆ</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="reportTrip">คัน/เที่ยว</label>
+              <select id="reportTrip"><option value="ALL">ทุกคัน/เที่ยว</option></select>
+            </div>
+            <div class="field">
+              <label for="reportRound">รอบรถ</label>
+              <select id="reportRound"><option value="ALL">ทุกรอบ</option></select>
+            </div>
+            <div class="field">
+              <label for="reportStatus">สถานะ</label>
+              <select id="reportStatus">
+                <option value="ALL">ทุกสถานะ</option>
+                <option value="ของอยู่โกดัง">ของอยู่โกดัง</option>
+                <option value="กำลังส่ง">กำลังส่ง</option>
+                <option value="ส่งแล้ว">ส่งแล้ว</option>
+              </select>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="stats no-print" id="reportStats">
+        <div class="stat"><div class="stat-label">รายการ</div><div class="stat-val" id="stCount">0</div></div>
+        <div class="stat"><div class="stat-label">จำนวนชิ้นรวม</div><div class="stat-val" id="stQty">0</div></div>
+        <div class="stat"><div class="stat-label">ลูกค้า (ไม่ซ้ำรหัส)</div><div class="stat-val" id="stCust">0</div></div>
+        <div class="stat"><div class="stat-label">ส่งแล้ว</div><div class="stat-val" id="stDone">0</div></div>
+      </div>
+
+      <div class="report-sheet" id="reportArea">
+        <div class="report-title" id="reportTitle">Report Delivery ประจำวันที่ -</div>
+        <div style="overflow:auto">
+          <table class="rtable">
+            <thead>
+              <tr>
+                <th style="width:40px">#</th>
+                <th style="width:110px">รหัสลูกค้า</th>
+                <th style="width:110px">ID กล่อง</th>
+                <th style="width:150px">ลูกค้า / โทร</th>
+                <th>ที่อยู่ (ขนส่ง)</th>
+                <th style="width:60px">จำนวน</th>
+                <th style="width:110px">สถานะ</th>
+                <th style="width:120px">หมายเหตุ</th>
+              </tr>
+            </thead>
+            <tbody id="reportBody">
+              <tr><td colspan="8" class="muted" style="text-align:center;padding:18px">ไม่มีข้อมูลตามเงื่อนไขที่เลือก</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- CUSTOMERS -->
+    <section class="panel" id="panel-customers">
+      <div class="page-head">
+        <div>
+          <h1 class="page-title">ข้อมูลลูกค้า</h1>
+          <p class="page-desc">ฐานข้อมูลลูกค้ากลาง (จาก Google Sheets / เพิ่มเอง) ใช้ค้นหาตอนบันทึกรายการ</p>
+        </div>
+        <div class="btn-row">
+          <button class="btn btn-primary" type="button" id="btnAddCustomer">เพิ่มลูกค้า</button>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-b">
+          <div class="toolbar">
+            <div class="field grow">
+              <label for="custDirSearch">ค้นหา</label>
+              <input type="text" id="custDirSearch" placeholder="รหัส, ชื่อ, เบอร์, ที่อยู่..." />
+            </div>
+            <div class="field">
+              <label for="custDirGroup">กลุ่ม</label>
+              <select id="custDirGroup">
+                <option value="ALL">ทั้งหมด</option>
+                <option value="PW">PW</option>
+                <option value="KD">KD</option>
+                <option value="GN">GN</option>
+                <option value="อื่นๆ">อื่นๆ</option>
+              </select>
+            </div>
+          </div>
+          <div class="small muted mb-8" id="custDirCount">0 ราย</div>
+          <div class="table-wrap" style="max-height:560px;overflow:auto">
+            <table>
+              <thead>
+                <tr>
+                  <th>รหัส</th><th>ชื่อ</th><th>เบอร์</th><th>ที่อยู่</th><th>ขนส่ง</th><th></th>
+                </tr>
+              </thead>
+              <tbody id="custDirBody">
+                <tr><td colspan="6" class="muted" style="text-align:center;padding:18px">ยังไม่มีข้อมูลลูกค้า</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SETTINGS -->
+    <section class="panel" id="panel-settings">
+      <form class="card" id="adminLogin" hidden>
+        <div class="card-h"><h3>เข้าสู่ระบบผู้ดูแล</h3></div>
+        <div class="card-b">
+          <div class="field"><label for="adminEmail">อีเมล</label><input type="email" id="adminEmail" autocomplete="username" required /></div>
+          <div class="field"><label for="adminPass">รหัสผ่าน</label><input type="password" id="adminPass" autocomplete="current-password" required /></div>
+          <button class="btn btn-primary" type="submit">เข้าสู่ระบบ</button>
+        </div>
+      </form>
+      <div id="adminContent" hidden>
+      <div class="page-head">
+        <div>
+          <h1 class="page-title">ตั้งค่าและนำเข้าข้อมูล</h1>
+          <p class="page-desc">เชื่อม Supabase เพื่อให้ทุกคนใช้ข้อมูลชุดเดียวกัน และนำเข้าข้อมูลจาก Google Sheets</p>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-h"><h3>การเชื่อมต่อ Supabase</h3></div>
+          <div class="card-b">
+            <div id="cfgStatus" class="notice mb-12">กำลังตรวจสอบการตั้งค่า...</div>
+            <div class="field">
+              <label>Supabase URL</label>
+              <input type="text" id="cfgUrl" placeholder="https://xxxx.supabase.co" />
+            </div>
+            <div class="field">
+              <label>Supabase Anon Key</label>
+              <input type="text" id="cfgKey" placeholder="eyJ..." />
+            </div>
+            <div class="btn-row">
+              <button class="btn btn-primary" type="button" id="btnSaveCfg">บันทึกการเชื่อมต่อ (ในเครื่องนี้)</button>
+              <button class="btn" type="button" id="btnTestCfg">ทดสอบเชื่อมต่อ</button>
+            </div>
+            <p class="hint mt-12">ค่าที่บันทึกจะเก็บไว้ในเบราว์เซอร์เครื่องนี้ (localStorage) สำหรับใช้งานจริงควรใส่ค่าถาวรในไฟล์ <code>config.js</code> แล้วอัปขึ้น GitHub</p>
+            <div class="sep"></div>
+            <div class="field">
+              <label for="setSenderName">ชื่อผู้ส่ง (หัวใบปะหน้า)</label>
+              <input type="text" id="setSenderName" placeholder="เช่น ผู้ส่ง PW Cargo" />
+            </div>
+            <div class="field">
+              <label for="setSenderPhone">เบอร์ผู้ส่ง</label>
+              <input type="text" id="setSenderPhone" placeholder="เช่น 099-5496396" />
+            </div>
+            <button class="btn" type="button" id="btnSaveSettings">บันทึกหัวใบปะหน้า</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-h"><h3>นำเข้าข้อมูลจาก Google Sheets</h3></div>
+          <div class="card-b">
+            <p class="small muted" style="margin-top:0">ใช้ข้อมูลจาก 2 ชีตที่เลือกไว้ (ชีตหลัก + ชีตที่ 2) ดึงอัตโนมัติให้ไม่ต้องมากดโหลดเอง</p>
+            <div class="field mb-12" style="max-width:520px">
+              <label for="importSheetSource">เลือกชีตต้นทาง</label>
+              <select id="importSheetSource">
+                <option value="sheet1" selected>ชีตที่ 1 (ชีตหลัก): รหัสลูกค้า PW CARGO</option>
+                <option value="sheet3">ชีตที่ 2: รหัสลูกค้า PW CARGO (1NqG0W3k...)</option>
+              </select>
+            </div>
+            <div class="btn-row mb-12">
+              <button class="btn btn-primary" type="button" id="btnImportCustomers">ดึงลูกค้าจาก Google Sheet ที่เลือก</button>
+            </div>
+            <div class="sep"></div>
+            <div class="field">
+              <label for="csvInput">นำเข้า CSV (ลูกค้า)</label>
+              <input type="file" id="csvInput" accept=".csv,text/csv" />
+              <div class="hint">คอลัมน์ที่รองรับ: รหัสลูกค้า, ชื่อลูกค้า, เบอรโทร/เบอร์โทร, ที่อยู่จัดส่ง, ขนส่งที่เลือกใช้, หมายเหตุ, Map</div>
+            </div>
+            <div class="field">
+              <label for="pasteData">หรือวางข้อมูลจากชีต (หัวตาราง + แถวข้อมูล)</label>
+              <textarea id="pasteData" rows="6" placeholder="วางข้อมูลที่คัดลอกจาก Google Sheets ที่นี่"></textarea>
+            </div>
+            <button class="btn" type="button" id="btnImportPaste">นำเข้าข้อมูลที่วาง</button>
+            <div id="importLog" class="small muted mt-8"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card mt-12" style="margin-top:16px">
+        <div class="card-h"><h3>ลิงก์ที่เกี่ยวข้อง</h3></div>
+        <div class="card-b small">
+          <ul style="margin:0;padding-left:18px;line-height:1.8">
+            <li>ชีตที่ 1 (ชีตหลัก รหัสลูกค้า PW CARGO): <a href="https://docs.google.com/spreadsheets/d/1XiGoycI3JY7M_95xuD2kCNprbWbGtxWRRCedpCsFZcg/edit?usp=sharing" target="_blank" rel="noopener">เปิดชีต</a></li>
+            <li>ชีตที่ 2 (รหัสลูกค้า PW CARGO): <a href="https://docs.google.com/spreadsheets/d/1NqG0W3kmYJILG-uw4eY8EXuh88N8S-o8sH75dSNemp8/edit?usp=sharing" target="_blank" rel="noopener">เปิดชีต</a></li>
+            <li>โค้ดโปรเจกต์นี้อยู่ในโฟลเดอร์ <code>pw-cargo-app/</code> — อัปขึ้น GitHub แล้วเปิด GitHub Pages เพื่อให้ทีมใช้งานร่วมกันได้</li>
+          </ul>
+        </div>
+      </div>
+        <button class="btn mt-12" type="button" id="btnLogout" hidden>ออกจากระบบ</button>
+      </div>
+    </section>
+  </main>
+
+  <!-- Customer modal -->
+  <div class="modal-backdrop no-print" id="custModal">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="custModalTitle">
+      <div class="modal-h">
+        <h3 id="custModalTitle">เพิ่ม/แก้ไขลูกค้า</h3>
+        <button class="btn btn-sm btn-ghost" type="button" id="btnCloseCustModal">ปิด</button>
+      </div>
+      <div class="modal-b">
+        <form id="custForm">
+          <div class="row">
+            <div class="field">
+              <label for="cCode">รหัสลูกค้า <span class="req">*</span></label>
+              <input type="text" id="cCode" required />
+            </div>
+            <div class="field">
+              <label for="cName">ชื่อลูกค้า <span class="req">*</span></label>
+              <input type="text" id="cName" required />
+            </div>
+          </div>
+          <div class="row">
+            <div class="field">
+              <label for="cPhone">เบอร์โทร</label>
+              <input type="tel" id="cPhone" />
+            </div>
+            <div class="field">
+              <label for="cCarrier">ขนส่งที่เลือกใช้</label>
+              <input type="text" id="cCarrier" list="carrierList" />
+            </div>
+          </div>
+          <div class="field">
+            <label for="cAddress">ที่อยู่จัดส่ง <span class="req">*</span></label>
+            <textarea id="cAddress" rows="2" required></textarea>
+          </div>
+          <div class="row">
+            <div class="field">
+              <label for="cMap">ลิงก์แผนที่</label>
+              <input type="url" id="cMap" placeholder="https://..." />
+            </div>
+            <div class="field">
+              <label for="cNote">หมายเหตุ</label>
+              <input type="text" id="cNote" />
+            </div>
+          </div>
+          <div class="btn-row mt-12">
+            <button type="submit" class="btn btn-primary">บันทึกข้อมูลลูกค้า</button>
+            <button type="button" class="btn" id="btnDeleteCustomer" style="display:none">ลบลูกค้า</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" role="status" aria-live="polite"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="./config.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>

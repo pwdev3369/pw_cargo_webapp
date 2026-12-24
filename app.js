@@ -1,0 +1,1167 @@
+/* PW Cargo WebApp - app.js
+ * ทำงานได้ 2 โหมด:
+ * - เชื่อม Supabase: เก็บข้อมูลกลาง (หลายคนใช้ร่วมกัน)
+ * - โหมดเครื่องนี้: เก็บใน localStorage (ใช้ลอง/กรณีฉุกเฉิน)
+ */
+(function () {
+  'use strict';
+
+  const CFG = window.PW_CONFIG || {};
+  const LS_CFG = 'pw_cfg';
+  const LS_LOCAL = 'pw_local_db_v1';
+
+  const DEFAULT_TRIPS = ['คัน 1 (พี่บอล)', 'คัน 2 (พี่เจมส์)'];
+  const DEFAULT_ROUNDS = Array.isArray(CFG.DEFAULT_ROUNDS) && CFG.DEFAULT_ROUNDS.length
+    ? CFG.DEFAULT_ROUNDS : ['รอบ 1', 'รอบ 2', 'รอบ 3'];
+  const DEFAULT_CARRIERS = ['ขนส่งมะม่วง', 'ขนส่งก้าวเจริญ', 'ขนส่งหาดใหญ่เอ็กซ์เพรส', 'แฟลช', 'แกร๊ป', 'เข้ารับเอง'];
+
+  // ---------- state ----------
+  const state = {
+    sb: null,
+    mode: 'local', // 'supabase' | 'local'
+    hasRoundColumn: false, // ตรวจว่าฐานข้อมูลมีคอลัมน์ round แล้วหรือยัง
+    customers: [],
+    deliveries: [],
+    trips: [...DEFAULT_TRIPS],
+    rounds: [...DEFAULT_ROUNDS],
+    settings: { sender_name: 'ผู้ส่ง PW Cargo', sender_phone: '099-5496396' },
+    entryGroup: 'ALL',
+    labelGroup: 'PW',
+    editingDeliveryId: null,
+    editingCustomerCode: null,
+  };
+
+  // ---------- helpers ----------
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+  const todayISO = () => {
+    const d = new Date(); const p = (n)=>String(n).padStart(2,'0');
+    return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`;
+  };
+  const fmtThaiDate = (iso) => {
+    const m = String(iso||'').match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (!m) return iso || '-';
+    return `${m[3]}/${m[2]}/${m[1]}`;
+  };
+  const groupOf = (code) => {
+    const u = String(code||'').trim().toUpperCase();
+    if (u.startsWith('PW')) return 'PW';
+    if (u.startsWith('KD')) return 'KD';
+    if (u.startsWith('GN')) return 'GN';
+    return 'อื่นๆ';
+  };
+  const carrierGroupOf = (carrier) => {
+    const c = String(carrier||'').toLowerCase();
+    if (!c) return 'ขนส่ง';
+    if (c.includes('แฟลช') || c.includes('flash')) return 'แฟลช';
+    if (c.includes('แกร') || c.includes('grab')) return 'แกร๊ป';
+    return 'ขนส่ง';
+  };
+  const normPhone = (p) => String(p||'').replace(/[^0-9+]/g,'');
+  const uid = () => {
+    const d = new Date(); const p=(n)=>String(n).padStart(2,'0');
+    return `DLV-${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}-${Math.random().toString(36).slice(2,7).toUpperCase()}`;
+  };
+  function toast(msg, ms=2800){
+    const t = $('toast'); t.textContent = msg; t.classList.add('show');
+    clearTimeout(toast._tm); toast._tm = setTimeout(()=>t.classList.remove('show'), ms);
+  }
+  function setConn(status, text){
+    $('connDot').className = 'dot ' + (status||'warn');
+    $('connText').textContent = text;
+  }
+
+  // ---------- config ----------
+  function loadCfg(){
+    let local = {};
+    try { local = JSON.parse(localStorage.getItem(LS_CFG) || '{}'); } catch(e){}
+    return {
+      url: local.url || CFG.SUPABASE_URL || '',
+      key: local.key || CFG.SUPABASE_ANON_KEY || '',
+    };
+  }
+  function saveCfgLocal(url, key){
+    localStorage.setItem(LS_CFG, JSON.stringify({url, key}));
+  }
+  function isConfigured(cfg){
+    return cfg.url && cfg.key && !cfg.url.includes('YOUR_PROJECT') && !cfg.key.includes('YOUR_SUPABASE');
+  }
+
+  // ---------- local db fallback ----------
+  function loadLocalDb(){
+    try { return JSON.parse(localStorage.getItem(LS_LOCAL) || 'null'); } catch(e){ return null; }
+  }
+  function saveLocalDb(){
+    localStorage.setItem(LS_LOCAL, JSON.stringify({
+      customers: state.customers, deliveries: state.deliveries, trips: state.trips, rounds: state.rounds, settings: state.settings
+    }));
+  }
+  function ensureLocalSeed(){
+    const db = loadLocalDb();
+    if (db && (db.customers?.length || db.deliveries?.length)){
+      state.customers = db.customers || [];
+      state.deliveries = db.deliveries || [];
+      state.trips = db.trips?.length ? db.trips : [...DEFAULT_TRIPS];
+      state.rounds = db.rounds?.length ? db.rounds : [...DEFAULT_ROUNDS];
+      state.settings = db.settings || state.settings;
+      return;
+    }
+    // seed ตัวอย่างเล็กน้อยจากชีตจริง เพื่อให้เห็นภาพทันที
+    state.customers = [
+      {code:'GN-GN9001', name:'คุณณัฎฐยา', phone:'090-2466966', address:'ห้างหุ้นส่วนไคจู อินโนเวชั่น เลขที่ 11 ซ. 16/3 ศรีภูวนาถ ต.หาดใหญ่ อ.หาดใหญ่ จ.สงขลา 90110', carrier:'ขนส่งหาดใหญ่เอ็กซ์เพรส', note:'', map_url:'https://maps.app.goo.gl/AzTUNGsNBf84gpTDA'},
+      {code:'PW-XX2486_1', name:'หจก.โฮมแพ็คเกจจิ้ง', phone:'098-8246197', address:'185 ม.3 ต.ไชยสถาน อ.สารภี จ.เชียงใหม่ 50140', carrier:'ขนส่งนิ่มซี่เส็ง', note:'', map_url:''},
+      {code:'PW-SAOW59', name:'คุณเสาวลักษ์', phone:'092-6099559', address:'19/5 ซอย 5/2 ถนนเลียบคลองภาษีเจริญฝั่งใต้ แขวงหนองแขม กทม. 10160', carrier:'เข้ารับเอง', note:'', map_url:''},
+      {code:'PW-OX6013', name:'คุณชนกประพฤทธิ์', phone:'095-4408915', address:'125/1 หมู่ 9 ต.ปากแพรก อ.เมือง จ.กาญจนบุรี 71000', carrier:'ขนส่งมะม่วง', note:'', map_url:''},
+      {code:'KD-KD001', name:'ลูกค้า KD ตัวอย่าง', phone:'081-0000000', address:'ที่อยู่ตัวอย่าง จ.กรุงเทพฯ 10000', carrier:'แฟลช', note:'ตัวอย่าง', map_url:''}
+    ].map(c=>({ ...c, customer_group: groupOf(c.code) }));
+    state.deliveries = [];
+    state.trips = [...DEFAULT_TRIPS];
+    state.rounds = [...DEFAULT_ROUNDS];
+    saveLocalDb();
+  }
+
+  // ---------- supabase ----------
+  function initSupabase(){
+    const cfg = loadCfg();
+    $('cfgUrl').value = cfg.url || '';
+    $('cfgKey').value = cfg.key || '';
+    if (!isConfigured(cfg)){
+      state.mode = 'local';
+      setConn('warn', 'โหมดเครื่องนี้ (ยังไม่ต่อ Supabase)');
+      $('cfgStatus').className = 'notice';
+      $('cfgStatus').textContent = 'ยังไม่ได้ตั้งค่า Supabase — ตอนนี้ข้อมูลจะเก็บในเครื่องนี้เครื่องเดียว (ใช้ลองระบบได้). ถ้าต้องการให้หลายคนใช้ข้อมูลร่วมกัน ให้ใส่ URL และ anon key แล้วกดบันทึก/ทดสอบ.';
+      ensureLocalSeed();
+      return;
+    }
+    try{
+      state.sb = window.supabase.createClient(cfg.url, cfg.key);
+      state.mode = 'supabase';
+      setConn('warn', 'กำลังเชื่อมต่อ Supabase...');
+      $('cfgStatus').className = 'notice ok';
+      $('cfgStatus').textContent = 'มีค่า Supabase แล้ว กำลังโหลดข้อมูล...';
+    }catch(e){
+      console.error(e);
+      state.mode = 'local';
+      setConn('err', 'ตั้งค่า Supabase ไม่ถูกต้อง');
+      $('cfgStatus').className = 'notice err';
+      $('cfgStatus').textContent = 'เชื่อมต่อ Supabase ไม่ได้: ' + (e.message||e) + ' (กำลังใช้โหมดเครื่องนี้แทน)';
+      ensureLocalSeed();
+    }
+  }
+
+  async function loadAll(){
+    if (state.mode !== 'supabase'){ renderAll(); return; }
+    try{
+      setConn('warn','กำลังโหลดข้อมูล...');
+      const [cRes, dRes, tRes, sRes] = await Promise.all([
+        state.sb.from('customers').select('*').order('code', {ascending:true}).limit(5000),
+        state.sb.from('deliveries').select('*').order('created_at', {ascending:false}).limit(2000),
+        state.sb.from('trips').select('*').order('sort_order', {ascending:true}),
+        state.sb.from('app_settings').select('*'),
+      ]);
+      if (cRes.error) throw cRes.error;
+      if (dRes.error) throw dRes.error;
+      state.customers = (cRes.data||[]).map(normalizeCustomer);
+      state.deliveries = (dRes.data||[]).map(normalizeDelivery);
+      if (!tRes.error && tRes.data && tRes.data.length) state.trips = tRes.data.filter(t=>t.active!==false).map(t=>t.name);
+      if (!sRes.error && sRes.data){
+        sRes.data.forEach(r=>{ if (r.key && r.value != null) state.settings[r.key] = r.value; });
+      }
+      // ตรวจว่าตาราง deliveries มีคอลัมน์ round แล้วหรือยัง (ถ้ายังไม่มี จะไม่ส่งคอลัมน์นี้ตอนบันทึก)
+      const rProbe = await state.sb.from('deliveries').select('round').limit(1);
+      state.hasRoundColumn = !rProbe.error;
+      setConn('ok', `เชื่อมต่อแล้ว (Supabase) · ลูกค้า ${state.customers.length} ราย`);
+      $('cfgStatus').className = 'notice ok';
+      $('cfgStatus').textContent = `เชื่อมต่อ Supabase สำเร็จ — ลูกค้า ${state.customers.length} ราย, รายการส่ง ${state.deliveries.length} ราย`;
+      if (!state.hasRoundColumn){
+        $('cfgStatus').className = 'notice';
+        $('cfgStatus').textContent += ' | หมายเหตุ: ฐานข้อมูลยังไม่มีคอลัมน์ "รอบรถ" ให้รันไฟล์ supabase/add-round.sql ใน Supabase SQL Editor ครั้งเดียว';
+      }
+      renderAll();
+    }catch(e){
+      console.error(e);
+      setConn('err','เชื่อมต่อ Supabase ไม่ได้');
+      $('cfgStatus').className = 'notice err';
+      $('cfgStatus').textContent = 'โหลดจาก Supabase ไม่ได้: ' + (e.message||e) + ' — ตรวจสอบว่าได้รัน schema.sql แล้ว และ URL/key ถูกต้อง';
+      // fallback to local so app still usable
+      if (!state.customers.length) ensureLocalSeed();
+      renderAll();
+    }
+  }
+
+  function normalizeCustomer(r){
+    return {
+      code: String(r.code||'').trim(),
+      name: String(r.name||'').trim(),
+      phone: String(r.phone||'').trim(),
+      address: String(r.address||'').trim(),
+      carrier: String(r.carrier||'').trim(),
+      note: String(r.note||'').trim(),
+      map_url: String(r.map_url||'').trim(),
+      customer_group: r.customer_group || groupOf(r.code),
+    };
+  }
+  function normalizeDelivery(r){
+    return {
+      id: String(r.id||''),
+      delivery_date: String(r.delivery_date||'').slice(0,10),
+      customer_group: r.customer_group || groupOf(r.code),
+      code: String(r.code||'').trim(),
+      name: String(r.name||'').trim(),
+      phone: String(r.phone||'').trim(),
+      address: String(r.address||'').trim(),
+      carrier: String(r.carrier||'').trim(),
+      carrier_group: r.carrier_group || carrierGroupOf(r.carrier),
+      qty: Number(r.qty)||1,
+      note: String(r.note||'').trim(),
+      status: r.status || 'ของอยู่โกดัง',
+      created_at: r.created_at || '',
+      trip: String(r.trip||'').trim(),
+      round: String(r.round||'').trim(),
+      box_id: String(r.box_id||'').trim(),
+      product_code: String(r.product_code||'').trim(),
+      created_by: String(r.created_by||'').trim(),
+    };
+  }
+  // ---------- CRUD ----------
+  async function upsertCustomer(customer){
+    const row = normalizeCustomer(customer);
+    row.customer_group = groupOf(row.code);
+    if (state.mode === 'supabase'){
+      const { error } = await state.sb.from('customers').upsert({
+        code: row.code, name: row.name, phone: row.phone, address: row.address,
+        carrier: row.carrier, note: row.note, map_url: row.map_url, updated_at: new Date().toISOString()
+      }, { onConflict: 'code' });
+      if (error) throw error;
+    }
+    const idx = state.customers.findIndex(c=>c.code.toLowerCase()===row.code.toLowerCase());
+    if (idx>=0) state.customers[idx] = row; else state.customers.push(row);
+    state.customers.sort((a,b)=>a.code.localeCompare(b.code,'th'));
+    if (state.mode!=='supabase') saveLocalDb();
+    return row;
+  }
+  async function deleteCustomer(code){
+    if (state.mode === 'supabase'){
+      const { error } = await state.sb.from('customers').delete().eq('code', code);
+      if (error) throw error;
+    }
+    state.customers = state.customers.filter(c=>c.code!==code);
+    if (state.mode!=='supabase') saveLocalDb();
+  }
+
+  async function addDelivery(payload){
+    const row = normalizeDelivery(payload);
+    if (!row.id) row.id = uid();
+    if (!row.created_at) row.created_at = new Date().toISOString();
+    row.customer_group = groupOf(row.code);
+    row.carrier_group = carrierGroupOf(row.carrier);
+    if (state.mode === 'supabase'){
+      const payload = {
+        id: row.id, delivery_date: row.delivery_date, customer_group: row.customer_group,
+        code: row.code, name: row.name, phone: row.phone, address: row.address,
+        carrier: row.carrier, carrier_group: row.carrier_group, qty: row.qty, note: row.note,
+        status: row.status, created_at: row.created_at, trip: row.trip, box_id: row.box_id,
+        product_code: row.product_code, created_by: row.created_by
+      };
+      if (state.hasRoundColumn) payload.round = row.round;
+      const { error } = await state.sb.from('deliveries').insert(payload);
+      if (error) throw error;
+    }
+    state.deliveries.unshift(row);
+    if (state.mode!=='supabase') saveLocalDb();
+    return row;
+  }
+  async function updateDelivery(id, patch){
+    const idx = state.deliveries.findIndex(d=>d.id===id);
+    if (idx<0) throw new Error('ไม่พบรายการ');
+    const row = normalizeDelivery({ ...state.deliveries[idx], ...patch, id });
+    row.customer_group = groupOf(row.code);
+    row.carrier_group = carrierGroupOf(row.carrier);
+    if (state.mode === 'supabase'){
+      const payload = {
+        delivery_date: row.delivery_date, customer_group: row.customer_group,
+        code: row.code, name: row.name, phone: row.phone, address: row.address,
+        carrier: row.carrier, carrier_group: row.carrier_group, qty: row.qty, note: row.note,
+        status: row.status, trip: row.trip, box_id: row.box_id, product_code: row.product_code
+      };
+      if (state.hasRoundColumn) payload.round = row.round;
+      const { error } = await state.sb.from('deliveries').update(payload).eq('id', id);
+      if (error) throw error;
+    }
+    state.deliveries[idx] = row;
+    if (state.mode!=='supabase') saveLocalDb();
+    return row;
+  }
+  async function deleteDelivery(id){
+    if (state.mode === 'supabase'){
+      const { error } = await state.sb.from('deliveries').delete().eq('id', id);
+      if (error) throw error;
+    }
+    state.deliveries = state.deliveries.filter(d=>d.id!==id);
+    if (state.mode!=='supabase') saveLocalDb();
+  }
+
+  async function saveSettingsToDb(){
+    if (state.mode !== 'supabase') { saveLocalDb(); return; }
+    const rows = Object.entries(state.settings).map(([key,value])=>({key, value:String(value??'')}));
+    const { error } = await state.sb.from('app_settings').upsert(rows, {onConflict:'key'});
+    if (error) throw error;
+  }
+
+  // ---------- render ----------
+  function renderAll(){
+    renderTrips();
+    renderRounds();
+    renderCarrierDatalist();
+    renderEntryList();
+    renderLabelSheet();
+    renderReport();
+    renderCustomerDir();
+    syncSettingsForm();
+  }
+
+  function syncSettingsForm(){
+    $('setSenderName').value = state.settings.sender_name || 'ผู้ส่ง PW Cargo';
+    $('setSenderPhone').value = state.settings.sender_phone || '';
+  }
+
+  function renderTrips(){
+    const opts = '<option value="">- เลือก -</option>' + state.trips.map(t=>`<option value="${esc(t)}">${esc(t)}</option>`).join('');
+    $('fTrip').innerHTML = opts;
+    const optsAll = '<option value="ALL">ทุกคัน/เที่ยว</option>' + state.trips.map(t=>`<option value="${esc(t)}">${esc(t)}</option>`).join('');
+    $('labelTrip').innerHTML = '<option value="ALL">ทุกคัน</option>' + state.trips.map(t=>`<option value="${esc(t)}">${esc(t)}</option>`).join('');
+    $('reportTrip').innerHTML = optsAll;
+  }
+
+  function renderRounds(){
+    const opts = '<option value="">- เลือก -</option>' + state.rounds.map(r=>`<option value="${esc(r)}">${esc(r)}</option>`).join('');
+    const keepForm = $('fRound').value;
+    $('fRound').innerHTML = opts;
+    if (state.rounds.includes(keepForm)) $('fRound').value = keepForm;
+    const keepLabel = $('labelRound').value || 'ALL';
+    const keepReport = $('reportRound').value || 'ALL';
+    const filterOpts = '<option value="ALL">ทุกรอบ</option>' + state.rounds.map(r=>`<option value="${esc(r)}">${esc(r)}</option>`).join('');
+    $('labelRound').innerHTML = filterOpts;
+    $('reportRound').innerHTML = filterOpts;
+    if (state.rounds.includes(keepLabel)) $('labelRound').value = keepLabel;
+    if (state.rounds.includes(keepReport)) $('reportRound').value = keepReport;
+  }
+
+  function renderCarrierDatalist(){
+    const set = new Set(DEFAULT_CARRIERS);
+    state.customers.forEach(c=>{ if(c.carrier) set.add(c.carrier.trim()); });
+    state.deliveries.forEach(d=>{ if(d.carrier) set.add(d.carrier.trim()); });
+    const list = Array.from(set).filter(Boolean).sort((a,b)=>a.localeCompare(b,'th'));
+    $('carrierList').innerHTML = list.map(c=>`<option value="${esc(c)}">`).join('');
+    // label/report carrier filters
+    const opts = '<option value="ALL">ทุกขนส่ง</option>' + list.map(c=>`<option value="${esc(c)}">${esc(c)}</option>`).join('');
+    const keepL = $('labelCarrier').value;
+    $('labelCarrier').innerHTML = opts;
+    if (keepL) $('labelCarrier').value = keepL;
+  }
+
+  function getSelectedDate(){ return $('entryDate').value || todayISO(); }
+
+  function renderEntryList(){
+    const date = getSelectedDate();
+    const q = ($('entryFilterText').value||'').trim().toLowerCase();
+    const items = state.deliveries.filter(d=>{
+      if (d.delivery_date !== date) return false;
+      if (state.entryGroup !== 'ALL' && d.customer_group !== state.entryGroup) return false;
+      if (q){
+        const hay = [d.code,d.name,d.phone,d.box_id,d.trip,d.round,d.carrier,d.note].join(' ').toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+    $('entryCount').textContent = `(${items.length})`;
+    const el = $('entryList');
+    if (!items.length){ el.innerHTML = '<div class="empty">ยังไม่มีรายการในวันที่นี้</div>'; return; }
+    el.innerHTML = items.map(d=>{
+      const stClass = d.status==='ส่งแล้ว'?'st-done':(d.status==='กำลังส่ง'?'st-ship':'st-wait');
+      const gClass = d.customer_group==='PW'?'b-pw':d.customer_group==='KD'?'b-kd':d.customer_group==='GN'?'b-gn':'b-other';
+      return `<div class="item">
+        <div class="item-main">
+          <div class="item-title">
+            <span class="badge ${gClass}">${esc(d.customer_group)}</span>
+            <span>${esc(d.code)}</span>
+            <span>${esc(d.name||'-')}</span>
+            <span class="badge ${stClass}">${esc(d.status)}</span>
+          </div>
+          <div class="item-meta">
+            ${esc(d.carrier||'-')} ${d.trip?`· คัน ${esc(d.trip)}`:''} ${d.round?`· ${esc(d.round)}`:''} ${d.box_id?`· กล่อง ${esc(d.box_id)}`:''} · ${esc(String(d.qty||1))} ชิ้น
+            ${d.note?`<br>หมายเหตุ: ${esc(d.note)}`:''}
+          </div>
+        </div>
+        <div class="item-actions">
+          <button class="btn btn-sm" data-act="status" data-id="${esc(d.id)}">เปลี่ยนสถานะ</button>
+          <button class="btn btn-sm" data-act="edit" data-id="${esc(d.id)}">แก้ไข</button>
+          <button class="btn btn-sm btn-danger" data-act="del" data-id="${esc(d.id)}">ลบ</button>
+        </div>
+      </div>`;
+    }).join('');
+  }
+
+  function getLabelItems(){
+    const date = $('labelDate').value || todayISO();
+    const group = state.labelGroup;
+    const trip = $('labelTrip').value || 'ALL';
+    const round = $('labelRound').value || 'ALL';
+    const carrier = $('labelCarrier').value || 'ALL';
+    return state.deliveries.filter(d=>{
+      if (d.delivery_date !== date) return false;
+      if (group !== 'ALL' && d.customer_group !== group) return false;
+      if (trip !== 'ALL' && d.trip !== trip) return false;
+      if (round !== 'ALL' && d.round !== round) return false;
+      if (carrier !== 'ALL' && d.carrier !== carrier) return false;
+      return true;
+    });
+  }
+
+  function renderLabelSheet(){
+    const items = getLabelItems();
+    $('labelSummary').textContent = `พบ ${items.length} รายการ (ตามตัวกรอง)`;
+    const grid = $('labelGrid');
+    if (!items.length){ grid.innerHTML = '<div class="empty" style="grid-column:1/-1">ไม่มีรายการตามตัวกรอง</div>'; return; }
+    const repeat = $('labelRepeatQty').checked;
+    const cards = [];
+    items.forEach(d=>{
+      const copies = repeat ? Math.max(1, Number(d.qty)||1) : 1;
+      for (let i=0;i<copies;i++){
+        const sender = `${state.settings.sender_name||'ผู้ส่ง PW Cargo'} ${state.settings.sender_phone||''}`.trim();
+        const addr = `${d.name||''}${d.phone?` (${d.phone})`:''}\n${d.address||''}${d.carrier?`\nขนส่ง: ${d.carrier}`:''}${d.box_id?`\nกล่อง: ${d.box_id}`:''}`;
+        cards.push(`<div class="label-card">
+          <div class="label-head">${esc(sender)}</div>
+          <div class="label-body">
+            <div class="label-code">${esc(d.code||'-')}</div>
+            <div class="label-addr">${esc(addr)}</div>
+          </div>
+        </div>`);
+      }
+    });
+    grid.innerHTML = cards.join('') || '<div class="empty" style="grid-column:1/-1">ไม่มีรายการ</div>';
+  }
+  function getReportItems(){
+    const date = $('reportDate').value || todayISO();
+    const group = $('reportGroup').value;
+    const trip = $('reportTrip').value;
+    const round = $('reportRound').value;
+    const status = $('reportStatus').value;
+    return state.deliveries.filter(d=>{
+      if (d.delivery_date !== date) return false;
+      if (group !== 'ALL' && d.customer_group !== group) return false;
+      if (trip !== 'ALL' && d.trip !== trip) return false;
+      if (round !== 'ALL' && d.round !== round) return false;
+      if (status !== 'ALL' && d.status !== status) return false;
+      return true;
+    }).sort((a,b)=> (a.trip||'').localeCompare(b.trip||'','th') || (a.round||'').localeCompare(b.round||'','th') || (a.code||'').localeCompare(b.code||'','th'));
+  }
+
+  function renderReport(){
+    const items = getReportItems();
+    const date = $('reportDate').value || todayISO();
+    const group = $('reportGroup').value;
+    const trip = $('reportTrip').value;
+    const round = $('reportRound').value;
+    const parts = [`Report Delivery ประจำวันที่ ${fmtThaiDate(date)}`];
+    if (group !== 'ALL') parts.push(`กลุ่ม ${group}`);
+    if (trip !== 'ALL') parts.push(`คัน/เที่ยว ${trip}`);
+    if (round !== 'ALL') parts.push(`รอบรถ ${round}`);
+    $('reportTitle').textContent = parts.join(' | ');
+
+    const qty = items.reduce((s,d)=>s + (Number(d.qty)||0), 0);
+    const cust = new Set(items.map(d=>d.code)).size;
+    const done = items.filter(d=>d.status==='ส่งแล้ว').length;
+    $('stCount').textContent = String(items.length);
+    $('stQty').textContent = String(qty);
+    $('stCust').textContent = String(cust);
+    $('stDone').textContent = String(done);
+
+    const body = $('reportBody');
+    if (!items.length){
+      body.innerHTML = '<tr><td colspan="8" class="muted" style="text-align:center;padding:18px">ไม่มีข้อมูลตามเงื่อนไขที่เลือก</td></tr>';
+      return;
+    }
+    body.innerHTML = items.map((d,i)=>{
+      const contact = `${esc(d.name||'-')}${d.phone?`<div class="muted small">${esc(d.phone)}</div>`:''}`;
+      const addr = `${esc(d.address||'-')}${d.carrier?`<div class="muted small">ขนส่ง: ${esc(d.carrier)}</div>`:''}${d.trip?`<div class="muted small">คัน/เที่ยว: ${esc(d.trip)}</div>`:''}${d.round?`<div class="muted small">รอบรถ: ${esc(d.round)}</div>`:''}`;
+      const stClass = d.status==='ส่งแล้ว'?'st-done':(d.status==='กำลังส่ง'?'st-ship':'st-wait');
+      return `<tr>
+        <td class="num">${i+1}</td>
+        <td data-label="รหัส" class="mono">${esc(d.code||'-')}</td>
+        <td data-label="กล่อง" class="mono">${esc(d.box_id||'-')}</td>
+        <td data-label="ลูกค้า">${contact}</td>
+        <td data-label="ที่อยู่">${addr}</td>
+        <td data-label="จำนวน" class="num">${esc(String(d.qty||1))}</td>
+        <td class="num"><span class="badge ${stClass}">${esc(d.status)}</span></td>
+        <td data-label="หมายเหตุ">${esc(d.note||'')}</td>
+      </tr>`;
+    }).join('');
+  }
+
+  function renderCustomerDir(){
+    const q = ($('custDirSearch').value||'').trim().toLowerCase();
+    const g = $('custDirGroup').value;
+    const items = state.customers.filter(c=>{
+      if (g !== 'ALL' && (c.customer_group||groupOf(c.code)) !== g) return false;
+      if (q){
+        const hay = [c.code,c.name,c.phone,c.address,c.carrier,c.note].join(' ').toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+    $('custDirCount').textContent = `${items.length} ราย`;
+    const body = $('custDirBody');
+    if (!items.length){
+      body.innerHTML = '<tr><td colspan="6" class="muted" style="text-align:center;padding:18px">ไม่พบลูกค้า</td></tr>';
+      return;
+    }
+    body.innerHTML = items.slice(0,500).map(c=>{
+      const gg = c.customer_group||groupOf(c.code);
+      const gClass = gg==='PW'?'b-pw':gg==='KD'?'b-kd':gg==='GN'?'b-gn':'b-other';
+      return `<tr>
+        <td class="mono"><span class="badge ${gClass}">${esc(gg)}</span> ${esc(c.code)}</td>
+        <td>${esc(c.name||'-')}</td>
+        <td data-label="โทร" class="mono">${esc(c.phone||'-')}</td>
+        <td data-label="ที่อยู่">${esc(c.address||'-')}</td>
+        <td data-label="ขนส่ง">${esc(c.carrier||'-')}</td>
+        <td class="t-right"><button class="btn btn-sm" data-cact="edit" data-code="${esc(c.code)}">แก้ไข</button></td>
+      </tr>`;
+    }).join('');
+  }
+
+  // ---------- form actions ----------
+  function clearDeliveryForm(){
+    state.editingDeliveryId = null;
+    $('editingId').value = '';
+    $('custSearch').value = '';
+    $('custSearchResults').style.display = 'none';
+    $('deliveryForm').reset();
+    $('entryDate').value = $('entryDate').value || todayISO();
+    $('fGroup').value = 'PW';
+    $('fQty').value = 1;
+    $('fStatus').value = 'ของอยู่โกดัง';
+    $('fCarrierGroup').value = 'ขนส่ง';
+    $('btnSaveDelivery').textContent = 'บันทึกรายการ';
+    $('btnCancelEdit').style.display = 'none';
+    $('saveHint').textContent = '';
+  }
+
+  function fillFormFromCustomer(c){
+    $('fCode').value = c.code || '';
+    $('fGroup').value = c.customer_group || groupOf(c.code);
+    $('fName').value = c.name || '';
+    $('fPhone').value = c.phone || '';
+    $('fAddress').value = c.address || '';
+    $('fCarrier').value = c.carrier || '';
+    $('fCarrierGroup').value = carrierGroupOf(c.carrier);
+    if (c.note && !$('fNote').value) $('fNote').value = c.note;
+  }
+
+  function openCustomerModal(code){
+    state.editingCustomerCode = code || null;
+    $('custForm').reset();
+    $('btnDeleteCustomer').style.display = code ? 'inline-flex' : 'none';
+    $('custModalTitle').textContent = code ? 'แก้ไขข้อมูลลูกค้า' : 'เพิ่มลูกค้า';
+    if (code){
+      const c = state.customers.find(x=>x.code===code);
+      if (c){
+        $('cCode').value = c.code; $('cName').value = c.name; $('cPhone').value = c.phone;
+        $('cCarrier').value = c.carrier; $('cAddress').value = c.address;
+        $('cMap').value = c.map_url||''; $('cNote').value = c.note||'';
+      }
+    }
+    $('custModal').classList.add('show');
+  }
+  function closeCustomerModal(){ $('custModal').classList.remove('show'); }
+
+  async function handleSaveDelivery(e){
+    e.preventDefault();
+    const btn = $('btnSaveDelivery');
+    btn.disabled = true;
+    try{
+      const base = {
+        delivery_date: $('entryDate').value || todayISO(),
+        customer_group: $('fGroup').value,
+        code: $('fCode').value.trim().toUpperCase(),
+        name: $('fName').value.trim(),
+        phone: $('fPhone').value.trim(),
+        address: $('fAddress').value.trim(),
+        carrier: $('fCarrier').value.trim(),
+        carrier_group: $('fCarrierGroup').value || carrierGroupOf($('fCarrier').value),
+        qty: Math.max(1, Number($('fQty').value)||1),
+        note: $('fNote').value.trim(),
+        status: $('fStatus').value,
+        trip: $('fTrip').value,
+        round: $('fRound').value,
+        product_code: $('fProductCode').value.trim(),
+        created_by: '',
+      };
+      if (!base.code || !base.name || !base.address) { toast('กรอกรหัสลูกค้า ชื่อ และที่อยู่ให้ครบ'); return; }
+
+      // แยกกล่องหลาย ID
+      const boxRaw = $('fBoxId').value || '';
+      const boxIds = boxRaw.split(/[\n,;]+/).map(s=>s.trim()).filter(Boolean);
+      const finalBoxIds = boxIds.length ? boxIds : [''];
+
+      if (state.editingDeliveryId){
+        await updateDelivery(state.editingDeliveryId, { ...base, box_id: finalBoxIds.join(', ') });
+        toast('แก้ไขรายการแล้ว');
+      } else {
+        for (const boxId of finalBoxIds){
+          await addDelivery({ ...base, box_id: boxId });
+        }
+        toast(finalBoxIds.length>1 ? `บันทึก ${finalBoxIds.length} รายการ (แยกตามกล่อง) แล้ว` : 'บันทึกรายการแล้ว');
+      }
+
+      // อัปเดต/สร้างลูกค้าในฐานข้อมูลกลางอัตโนมัติ (ช่วยให้ครั้งหน้าค้นเจอ)
+      const existing = state.customers.find(c=>c.code.toLowerCase()===base.code.toLowerCase());
+      if (!existing){
+        await upsertCustomer({ code: base.code, name: base.name, phone: base.phone, address: base.address, carrier: base.carrier, note: '', map_url: '' });
+      } else {
+        // อัปเดตข้อมูลที่ว่าง/เปลี่ยน
+        await upsertCustomer({ ...existing, name: base.name||existing.name, phone: base.phone||existing.phone, address: base.address||existing.address, carrier: base.carrier||existing.carrier });
+      }
+
+      const keepDate = $('entryDate').value;
+      clearDeliveryForm();
+      $('entryDate').value = keepDate;
+      renderAll();
+    }catch(err){
+      console.error(err);
+      toast('บันทึกไม่สำเร็จ: ' + (err.message||err), 4000);
+    }finally{
+      btn.disabled = false;
+    }
+  }
+
+  async function handleEntryListClick(e){
+    const btn = e.target.closest('[data-act]');
+    if (!btn) return;
+    const id = btn.getAttribute('data-id');
+    const act = btn.getAttribute('data-act');
+    const item = state.deliveries.find(d=>d.id===id);
+    if (!item) return;
+    if (act === 'del'){
+      if (!confirm(`ลบรายการ ${item.code} (${item.name}) ใช่ไหม?`)) return;
+      try{ await deleteDelivery(id); renderAll(); toast('ลบรายการแล้ว'); }catch(err){ toast('ลบไม่สำเร็จ: '+err.message); }
+      return;
+    }
+    if (act === 'edit'){
+      state.editingDeliveryId = id;
+      $('editingId').value = id;
+      $('entryDate').value = item.delivery_date;
+      $('fCode').value = item.code;
+      $('fGroup').value = item.customer_group || groupOf(item.code);
+      $('fName').value = item.name;
+      $('fPhone').value = item.phone;
+      $('fAddress').value = item.address;
+      $('fCarrier').value = item.carrier;
+      $('fCarrierGroup').value = item.carrier_group || carrierGroupOf(item.carrier);
+      $('fTrip').value = item.trip || '';
+      $('fRound').value = item.round || '';
+      $('fBoxId').value = item.box_id || '';
+      $('fQty').value = item.qty || 1;
+      $('fProductCode').value = item.product_code || '';
+      $('fStatus').value = item.status || 'ของอยู่โกดัง';
+      $('fNote').value = item.note || '';
+      $('btnSaveDelivery').textContent = 'บันทึกการแก้ไข';
+      $('btnCancelEdit').style.display = 'inline-flex';
+      $('saveHint').textContent = `กำลังแก้ไขรายการ ${item.code}`;
+      window.scrollTo({top:0, behavior:'smooth'});
+      return;
+    }
+    if (act === 'status'){
+      const order = ['ของอยู่โกดัง','กำลังส่ง','ส่งแล้ว'];
+      const next = order[(order.indexOf(item.status)+1) % order.length];
+      try{ await updateDelivery(id,{status:next}); renderAll(); }catch(err){ toast('อัปเดตสถานะไม่สำเร็จ: '+err.message); }
+    }
+  }
+
+  // ---------- customer search ----------
+  function handleCustSearch(){
+    const q = ($('custSearch').value||'').trim().toLowerCase();
+    const box = $('custSearchResults');
+    if (!q){ box.style.display='none'; box.innerHTML=''; return; }
+    const matches = state.customers.filter(c=>{
+      const hay = [c.code,c.name,c.phone,c.address].join(' ').toLowerCase();
+      return hay.includes(q);
+    }).slice(0,20);
+    if (!matches.length){ box.style.display='block'; box.innerHTML = '<div class="empty" style="padding:12px">ไม่พบลูกค้า — กด "ลูกค้า" เพื่อเพิ่มใหม่ได้</div>'; return; }
+    box.style.display='block';
+    box.innerHTML = matches.map(c=>`
+      <div class="item" style="cursor:pointer" data-pickcust="${esc(c.code)}">
+        <div class="item-main">
+          <div class="item-title"><span class="badge ${c.customer_group==='PW'?'b-pw':c.customer_group==='KD'?'b-kd':c.customer_group==='GN'?'b-gn':'b-other'}">${esc(c.customer_group||groupOf(c.code))}</span> ${esc(c.code)} ${esc(c.name)}</div>
+          <div class="item-meta">${esc(c.phone||'-')} · ${esc(c.carrier||'-')}</div>
+        </div>
+      </div>`).join('');
+  }
+
+  // ---------- import ----------
+  function parseDelimited(text){
+    // รองรับ tab / comma / semicolon
+    const lines = String(text||'').replace(/\r\n/g,'\n').replace(/\r/g,'\n').split('\n').filter(l=>l.trim().length);
+    if (!lines.length) return {headers:[], rows:[]};
+    const delim = lines[0].includes('\t') ? '\t' : (lines[0].includes(';') ? ';' : ',');
+    // basic CSV parser
+    const parseLine = (line) => {
+      const out=[]; let cur=''; let inQ=false;
+      for (let i=0;i<line.length;i++){
+        const ch=line[i];
+        if (inQ){
+          if (ch==='"' && line[i+1]==='"'){ cur+='"'; i++; }
+          else if (ch==='"'){ inQ=false; }
+          else cur+=ch;
+        } else {
+          if (ch==='"') inQ=true;
+          else if (ch===delim){ out.push(cur); cur=''; }
+          else cur+=ch;
+        }
+      }
+      out.push(cur);
+      return out.map(s=>s.trim());
+    };
+    const headers = parseLine(lines[0]);
+    const rows = lines.slice(1).map(parseLine);
+    return {headers, rows};
+  }
+
+  function mapCustomerRows(headers, rows){
+    const h = headers.map(x=>String(x||'').trim().toLowerCase());
+    const find = (...names) => h.findIndex(x=>names.some(n=>x===n || x.includes(n)));
+    const iCode = find('รหัสลูกค้า','code');
+    const iName = find('ชื่อลูกค้า','ชื่อ','name');
+    const iPhone = find('เบอร์โทร','เบอรโทร','โทร','phone');
+    const iAddr = find('ที่อยู่จัดส่ง','ที่อยู่','address');
+    const iCarrier = find('ขนส่งที่เลือกใช้','ขนส่ง','carrier');
+    const iNote = find('หมายเหตุ','note');
+    const iMap = find('map','แผนที่');
+    const out = [];
+    for (const r of rows){
+      const code = String(r[iCode]||'').trim();
+      const name = String(r[iName]||'').trim();
+      if (!code && !name) continue;
+      out.push(normalizeCustomer({
+        code, name,
+        phone: String(r[iPhone]||'').trim(),
+        address: String(r[iAddr]||'').trim(),
+        carrier: String(r[iCarrier]||'').trim(),
+        note: String(r[iNote]||'').trim(),
+        map_url: String(r[iMap]||'').trim(),
+      }));
+    }
+    return out;
+  }
+
+  async function importCustomers(rows){
+    if (!rows.length){ toast('ไม่พบข้อมูลลูกค้าที่นำเข้าได้'); return 0; }
+    let ok=0;
+    // upsert in chunks for supabase
+    if (state.mode === 'supabase'){
+      const chunkSize = 200;
+      for (let i=0;i<rows.length;i+=chunkSize){
+        const chunk = rows.slice(i,i+chunkSize).map(c=>({
+          code:c.code, name:c.name, phone:c.phone, address:c.address,
+          carrier:c.carrier, note:c.note, map_url:c.map_url, updated_at:new Date().toISOString()
+        })).filter(c=>c.code);
+        if (!chunk.length) continue;
+        const { error } = await state.sb.from('customers').upsert(chunk, {onConflict:'code'});
+        if (error) throw error;
+        ok += chunk.length;
+      }
+      await loadAll();
+    } else {
+      for (const c of rows){ if(!c.code) continue; await upsertCustomer(c); ok++; }
+      renderAll();
+    }
+    return ok;
+  }
+
+  function getSheetSources() {
+    return {
+      sheet1: { key:'sheet1', id: CFG.SHEET_CUSTOMERS_ID || '1XiGoycI3JY7M_95xuD2kCNprbWbGtxWRRCedpCsFZcg', name: 'ชีตหลัก รหัสลูกค้า PW CARGO', sheetName: 'ข้อมูลลูกค้า' },
+      sheet3: { key:'sheet3', id: CFG.SHEET_3_ID || '1NqG0W3kmYJILG-uw4eY8EXuh88N8S-o8sH75dSNemp8', name: 'ชีตที่ 2 รหัสลูกค้า PW CARGO', sheetName: 'ข้อมูลลูกค้า' },
+    };
+  }
+
+  async function fetchSheetCsv(src){
+    const urls = [];
+    if (src.sheetName) urls.push(`https://docs.google.com/spreadsheets/d/${src.id}/gviz/tq?tqx=out:csv&sheet=${encodeURIComponent(src.sheetName)}`);
+    urls.push(`https://docs.google.com/spreadsheets/d/${src.id}/export?format=csv&gid=0`);
+    urls.push(`https://docs.google.com/spreadsheets/d/${src.id}/gviz/tq?tqx=out:csv`);
+    let lastErr = null;
+    for (const url of urls){
+      try{
+        const res = await fetch(url);
+        if (!res.ok) { lastErr = new Error('HTTP '+res.status); continue; }
+        const text = await res.text();
+        if (!text || /^<!doctype html/i.test(text.trim()) || /<html/i.test(text.slice(0,200))){
+          lastErr = new Error('ชีตไม่ได้เปิดสิทธิ์อ่านสาธารณะ'); continue;
+        }
+        const {headers} = parseDelimited(text);
+        const h = headers.map(x=>String(x||'').trim().toLowerCase());
+        const hasCode = h.some(x=>x.includes('รหัสลูกค้า') || x==='code');
+        const hasName = h.some(x=>x.includes('ชื่อลูกค้า') || x.includes('ชื่อ') || x==='name');
+        if (hasCode && hasName) return text;
+        lastErr = new Error('รูปแบบชีตไม่ตรง (ไม่พบหัวตาราง รหัสลูกค้า / ชื่อลูกค้า)');
+      }catch(e){ lastErr = e; }
+    }
+    throw lastErr || new Error('ดึง CSV ไม่ได้');
+  }
+
+  async function importFromSheet(source, opts){
+    const options = opts || {};
+    const silent = !!options.silent;
+    const btn = $('btnImportCustomers');
+    const sourceSel = $('importSheetSource');
+    const picked = source || (sourceSel ? sourceSel.value : 'sheet1');
+    const sources = getSheetSources();
+    const src = sources[picked] || sources.sheet1;
+    if (btn) btn.disabled = true;
+    if (!silent) $('importLog').textContent = `กำลังดึงข้อมูลจาก Google Sheet: ${src.name}...`;
+    try{
+      const text = await fetchSheetCsv(src);
+      const {headers, rows} = parseDelimited(text);
+      const mapped = mapCustomerRows(headers, rows);
+      const n = await importCustomers(mapped);
+      if (!silent) {
+        $('importLog').textContent = `นำเข้าสำเร็จ ${n} ราย จาก "${src.name}"`;
+        toast(`ดึงข้อมูล ${n} รายแล้ว`);
+      }
+      return { ok:true, count:n, name:src.name };
+    }catch(err){
+      console.error(err);
+      if (!silent) {
+        $('importLog').textContent = 'ดึงข้อมูลไม่สำเร็จ: ' + (err.message||err) + ' — ตรวจสอบว่าชีตเปิดสิทธิ์ Anyone with the link / Viewer และมีหัวตาราง รหัสลูกค้า, ชื่อลูกค้า';
+        toast('ดึงข้อมูลจากชีตไม่สำเร็จ (ตรวจสิทธิ์การแชร์)', 4000);
+      }
+      return { ok:false, error: err.message||String(err), name:src.name };
+    }finally{ if (btn) btn.disabled=false; }
+  }
+  const importFromSheet1 = () => importFromSheet('sheet1');
+
+  async function autoSyncSheets(opts){
+    const options = opts || {};
+    const silent = options.silent !== false;
+    const keys = Array.isArray(CFG.AUTO_SYNC_SHEETS) ? CFG.AUTO_SYNC_SHEETS.filter(Boolean) : [];
+    if (!keys.length) return { ok:true, skipped:true };
+    if (state.syncingSheets) return { ok:true, skipped:true, busy:true };
+    state.syncingSheets = true;
+    const log = $('importLog');
+    if (log && !silent) log.textContent = 'กำลังซิงก์ข้อมูลจาก Google Sheets อัตโนมัติ...';
+    const results = [];
+    try{
+      for (const key of keys){
+        results.push(await importFromSheet(key, { silent:true }));
+      }
+      const ok = results.filter(r=>r && r.ok);
+      const fail = results.filter(r=>r && !r.ok);
+      const total = ok.reduce((sum,r)=>sum+(Number(r.count)||0), 0);
+      const t = new Date();
+      const time = t.toLocaleTimeString('th-TH', {hour:'2-digit', minute:'2-digit'});
+      if (log){
+        if (fail.length && !ok.length) {
+          log.textContent = `ซิงก์อัตโนมัติ ${time} ไม่สำเร็จ (${fail.map(f=>f.name).join(', ')})`;
+        } else if (fail.length) {
+          log.textContent = `ซิงก์อัตโนมัติ ${time} อัปเดต ${total} ราย, แต่บางชีตไม่สำเร็จ (${fail.map(f=>f.name).join(', ')})`;
+        } else {
+          log.textContent = `ซิงก์อัตโนมัติ ${time} อัปเดต/ตรวจสอบ ${total} ราย จาก ${ok.length} ชีต`;
+        }
+      }
+      return { ok: fail.length===0, total, okCount: ok.length, failCount: fail.length };
+    } finally {
+      state.syncingSheets = false;
+    }
+  }
+
+  function startAutoSync(){
+    if (state.autoSyncTimer) { clearInterval(state.autoSyncTimer); state.autoSyncTimer = null; }
+    const mins = Number(CFG.AUTO_SYNC_MINUTES || 0);
+    const keys = Array.isArray(CFG.AUTO_SYNC_SHEETS) ? CFG.AUTO_SYNC_SHEETS.filter(Boolean) : [];
+    if (!mins || !keys.length) return;
+    state.autoSyncTimer = setInterval(()=>{ autoSyncSheets({silent:true}).catch(console.error); }, mins * 60 * 1000);
+    const log = $('importLog');
+    if (log && !log.textContent) log.textContent = `ตั้งค่าซิงก์อัตโนมัติทุก ${mins} นาที (${keys.join(', ')})`;
+  }
+
+  // ---------- print / copy ----------
+  function printLabels(){
+    renderLabelSheet();
+    document.body.classList.remove('print-labels','print-report');
+    document.body.classList.add('print-labels');
+    window.print();
+  }
+  function printReport(){
+    renderReport();
+    document.body.classList.remove('print-labels','print-report');
+    document.body.classList.add('print-report');
+    window.print();
+  }
+  async function copyReport(){
+    const items = getReportItems();
+    const date = $('reportDate').value || todayISO();
+    const group = $('reportGroup').value;
+    const trip = $('reportTrip').value;
+    const round = $('reportRound').value;
+    const lines = [];
+    lines.push(`Report Delivery ประจำวันที่ ${fmtThaiDate(date)}${group!=='ALL'?` (กลุ่ม ${group})`:''}${trip!=='ALL'?` คัน/เที่ยว ${trip}`:''}${round!=='ALL'?` รอบรถ ${round}`:''}`);
+    lines.push(`รวม ${items.length} รายการ / ${items.reduce((s,d)=>s+(Number(d.qty)||0),0)} ชิ้น`);
+    lines.push('');
+    items.forEach((d,i)=>{
+      lines.push(`${i+1}. ${d.code} ${d.name||''} | ${d.phone||''} | ${d.address||''} | ขนส่ง: ${d.carrier||'-'}${d.trip?` | คัน/เที่ยว ${d.trip}`:''}${d.round?` | ${d.round}`:''} | ${d.qty||1} ชิ้น | ${d.status}${d.box_id?` | กล่อง ${d.box_id}`:''}${d.note?` | ${d.note}`:''}`);
+    });
+    const text = lines.join('\n');
+    try{
+      await navigator.clipboard.writeText(text);
+      toast('คัดลอกรายงานแล้ว');
+    }catch(e){
+      // fallback
+      const ta = document.createElement('textarea');
+      ta.value = text; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove();
+      toast('คัดลอกรายงานแล้ว');
+    }
+  }
+
+  // ---------- settings / config ----------
+  async function saveCfg(){
+    const url = $('cfgUrl').value.trim();
+    const key = $('cfgKey').value.trim();
+    saveCfgLocal(url, key);
+    toast('บันทึกค่าการเชื่อมต่อในเครื่องนี้แล้ว');
+    initSupabase();
+    await loadAll();
+  }
+  async function testCfg(){
+    const cfg = loadCfg();
+    $('cfgUrl').value = $('cfgUrl').value.trim();
+    $('cfgKey').value = $('cfgKey').value.trim();
+    const url = $('cfgUrl').value.trim();
+    const key = $('cfgKey').value.trim();
+    if (!url || !key){ toast('ใส่ URL และ anon key ก่อน'); return; }
+    saveCfgLocal(url, key);
+    initSupabase();
+    await loadAll();
+  }
+  async function saveSettings(){
+    state.settings.sender_name = $('setSenderName').value.trim() || 'ผู้ส่ง PW Cargo';
+    state.settings.sender_phone = $('setSenderPhone').value.trim();
+    try{
+      await saveSettingsToDb();
+      toast('บันทึกหัวใบปะหน้าแล้ว');
+      renderLabelSheet();
+    }catch(err){
+      toast('บันทึกตั้งค่าไม่สำเร็จ: '+(err.message||err));
+    }
+  }
+
+  // ---------- admin ----------
+  // หน้าตั้งค่าเปิดด้วยลิงก์ ...#admin  สิทธิ์จริงตรวจที่ Supabase (RLS)
+  async function refreshAdmin(){
+    let isAdmin = false;
+    if (state.mode === 'supabase'){
+      try{
+        const { data, error } = await state.sb.rpc('is_admin');
+        isAdmin = !error && data === true;
+      }catch(e){ console.error(e); }
+    }
+    // ยังไม่ได้ตั้งค่า Supabase: เปิดให้กรอกค่าครั้งแรกได้
+    const open = isAdmin || !isConfigured(loadCfg());
+    const asked = location.hash === '#admin';
+    const tab = document.querySelector('.nav-btn[data-tab="settings"]');
+    tab.hidden = !(isAdmin || asked);
+    $('adminContent').hidden = !open;
+    $('adminLogin').hidden = open;
+    $('btnLogout').hidden = !isAdmin;
+    if (asked) tab.click();
+    else if (tab.hidden && tab.classList.contains('active')) document.querySelector('.nav-btn[data-tab="entry"]').click();
+  }
+  async function adminLogin(e){
+    e.preventDefault();
+    if (!state.sb){ toast('ยังไม่ได้เชื่อมต่อ Supabase'); return; }
+    const { error } = await state.sb.auth.signInWithPassword({ email: $('adminEmail').value.trim(), password: $('adminPass').value });
+    if (error){ toast('เข้าสู่ระบบไม่สำเร็จ: ' + error.message, 4000); return; }
+    $('adminPass').value = '';
+    await loadAll();
+    await refreshAdmin();
+    if ($('adminContent').hidden){ await state.sb.auth.signOut(); toast('บัญชีนี้ไม่ใช่ผู้ดูแล', 4000); }
+  }
+  async function adminLogout(){
+    await state.sb.auth.signOut();
+    history.replaceState(null, '', location.pathname + location.search);
+    await refreshAdmin();
+  }
+
+  // ---------- events ----------
+  function bindEvents(){
+    // tabs
+    document.querySelectorAll('.nav-btn[data-tab]').forEach(btn=>{
+      btn.addEventListener('click', ()=>{
+        document.querySelectorAll('.nav-btn').forEach(b=>b.classList.remove('active'));
+        btn.classList.add('active');
+        const tab = btn.dataset.tab;
+        document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
+        const panel = document.getElementById('panel-'+tab);
+        if (panel) panel.classList.add('active');
+        if (tab==='labels') renderLabelSheet();
+        if (tab==='report') renderReport();
+        if (tab==='customers') renderCustomerDir();
+      });
+    });
+
+    $('btnReload').addEventListener('click', async ()=>{ await loadAll(); if (Array.isArray(CFG.AUTO_SYNC_SHEETS) && CFG.AUTO_SYNC_SHEETS.length){ await autoSyncSheets({silent:false}); await loadAll(); } });
+    $('btnClearForm').addEventListener('click', clearDeliveryForm);
+    $('btnCancelEdit').addEventListener('click', clearDeliveryForm);
+    $('deliveryForm').addEventListener('submit', handleSaveDelivery);
+    $('entryList').addEventListener('click', handleEntryListClick);
+
+    // entry date/group/filter
+    $('entryDate').addEventListener('change', ()=>{ renderEntryList(); });
+    $('entryFilterText').addEventListener('input', renderEntryList);
+    document.querySelectorAll('#entryGroupChips .chip').forEach(ch=>{
+      ch.addEventListener('click', ()=>{
+        document.querySelectorAll('#entryGroupChips .chip').forEach(x=>x.classList.remove('active'));
+        ch.classList.add('active');
+        state.entryGroup = ch.dataset.group || 'ALL';
+        renderEntryList();
+      });
+    });
+
+    // customer search
+    $('custSearch').addEventListener('input', handleCustSearch);
+    $('custSearch').addEventListener('focus', handleCustSearch);
+    $('custSearchResults').addEventListener('click', (e)=>{
+      const item = e.target.closest('[data-pickcust]');
+      if (!item) return;
+      const code = item.getAttribute('data-pickcust');
+      const c = state.customers.find(x=>x.code===code);
+      if (c){ fillFormFromCustomer(c); $('custSearchResults').style.display='none'; $('custSearch').value = `${c.code} ${c.name}`; toast('ใส่ข้อมูลลูกค้าแล้ว'); }
+    });
+    document.addEventListener('click', (e)=>{
+      if (!e.target.closest('#custSearch') && !e.target.closest('#custSearchResults')) $('custSearchResults').style.display='none';
+    });
+
+    // code -> auto group
+    $('fCode').addEventListener('blur', ()=>{ const v=$('fCode').value.trim(); if(v) $('fGroup').value = groupOf(v); });
+    $('fCarrier').addEventListener('change', ()=>{ $('fCarrierGroup').value = carrierGroupOf($('fCarrier').value); });
+
+    // labels
+    document.querySelectorAll('#labelGroupChips .chip').forEach(ch=>{
+      ch.addEventListener('click', ()=>{
+        document.querySelectorAll('#labelGroupChips .chip').forEach(x=>x.classList.remove('active'));
+        ch.classList.add('active');
+        state.labelGroup = ch.dataset.group || 'PW';
+        renderLabelSheet();
+      });
+    });
+    ['labelDate','labelTrip','labelRound','labelCarrier','labelRepeatQty'].forEach(id=> $(id).addEventListener('change', renderLabelSheet));
+    $('btnPrintLabels').addEventListener('click', printLabels);
+
+    // report
+    ['reportDate','reportGroup','reportTrip','reportRound','reportStatus'].forEach(id=> $(id).addEventListener('change', renderReport));
+    $('btnPrintReport').addEventListener('click', printReport);
+    $('btnCopyReport').addEventListener('click', copyReport);
+
+    // customers
+    $('btnAddCustomer').addEventListener('click', ()=>openCustomerModal(null));
+    $('btnCloseCustModal').addEventListener('click', closeCustomerModal);
+    $('custModal').addEventListener('click', (e)=>{ if (e.target === $('custModal')) closeCustomerModal(); });
+    $('custDirSearch').addEventListener('input', renderCustomerDir);
+    $('custDirGroup').addEventListener('change', renderCustomerDir);
+    $('custDirBody').addEventListener('click', (e)=>{
+      const b = e.target.closest('[data-cact="edit"]');
+      if (!b) return;
+      openCustomerModal(b.getAttribute('data-code'));
+    });
+    $('custForm').addEventListener('submit', async (e)=>{
+      e.preventDefault();
+      const row = {
+        code: $('cCode').value.trim().toUpperCase(),
+        name: $('cName').value.trim(),
+        phone: $('cPhone').value.trim(),
+        address: $('cAddress').value.trim(),
+        carrier: $('cCarrier').value.trim(),
+        map_url: $('cMap').value.trim(),
+        note: $('cNote').value.trim(),
+      };
+      if (!row.code || !row.name || !row.address){ toast('กรอกรหัส ชื่อ ที่อยู่ ให้ครบ'); return; }
+      try{
+        await upsertCustomer(row);
+        closeCustomerModal();
+        renderAll();
+        toast('บันทึกข้อมูลลูกค้าแล้ว');
+      }catch(err){ toast('บันทึกไม่สำเร็จ: '+(err.message||err)); }
+    });
+    $('btnDeleteCustomer').addEventListener('click', async ()=>{
+      const code = state.editingCustomerCode || $('cCode').value.trim();
+      if (!code) return;
+      if (!confirm(`ลบลูกค้า ${code} ใช่ไหม?`)) return;
+      try{ await deleteCustomer(code); closeCustomerModal(); renderAll(); toast('ลบลูกค้าแล้ว'); }
+      catch(err){ toast('ลบไม่สำเร็จ: '+(err.message||err)); }
+    });
+
+    // settings
+    $('adminLogin').addEventListener('submit', adminLogin);
+    $('btnLogout').addEventListener('click', adminLogout);
+    window.addEventListener('hashchange', refreshAdmin);
+    $('btnSaveCfg').addEventListener('click', saveCfg);
+    $('btnTestCfg').addEventListener('click', testCfg);
+    $('btnSaveSettings').addEventListener('click', saveSettings);
+    $('btnImportCustomers').addEventListener('click', () => importFromSheet());
+    $('btnImportPaste').addEventListener('click', async ()=>{
+      const text = $('pasteData').value;
+      if (!text.trim()){ toast('วางข้อมูลก่อน'); return; }
+      try{
+        const {headers, rows} = parseDelimited(text);
+        const mapped = mapCustomerRows(headers, rows);
+        const n = await importCustomers(mapped);
+        $('importLog').textContent = `นำเข้าจากข้อมูลที่วาง สำเร็จ ${n} ราย`;
+        toast(`นำเข้า ${n} รายแล้ว`);
+      }catch(err){ $('importLog').textContent = 'นำเข้าไม่สำเร็จ: '+(err.message||err); }
+    });
+    $('csvInput').addEventListener('change', async (e)=>{
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      try{
+        const text = await file.text();
+        const {headers, rows} = parseDelimited(text);
+        const mapped = mapCustomerRows(headers, rows);
+        const n = await importCustomers(mapped);
+        $('importLog').textContent = `นำเข้าไฟล์ ${file.name} สำเร็จ ${n} ราย`;
+        toast(`นำเข้า ${n} รายแล้ว`);
+      }catch(err){ $('importLog').textContent = 'นำเข้าไฟล์ไม่สำเร็จ: '+(err.message||err); }
+      e.target.value = '';
+    });
+  }
+
+  // ---------- init ----------
+  async function init(){
+    const t = todayISO();
+    $('entryDate').value = t;
+    $('labelDate').value = t;
+    $('reportDate').value = t;
+    bindEvents();
+    initSupabase();
+    await loadAll();
+    renderAll();
+    await refreshAdmin();
+    // โหลดรายชื่อลูกค้าใหม่ทุก 1 นาที (ไม่แตะฟอร์มที่กำลังกรอก)
+    setInterval(async ()=>{
+      if (state.mode !== 'supabase') return;
+      const { data, error } = await state.sb.from('customers').select('*').order('code', {ascending:true}).limit(5000);
+      if (error || !data) return;
+      state.customers = data.map(normalizeCustomer);
+      renderCarrierDatalist();
+      renderCustomerDir();
+    }, 60000);
+    // ดึงข้อมูลจาก Google Sheets อัตโนมัติทันทีที่เปิดเว็บ และตั้งเวลาดึงซ้ำ
+    if (Array.isArray(CFG.AUTO_SYNC_SHEETS) && CFG.AUTO_SYNC_SHEETS.length && Number(CFG.AUTO_SYNC_MINUTES || 0) > 0){
+      autoSyncSheets({silent:true}).catch(console.error);
+      startAutoSync();
+    }
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+
+})();
