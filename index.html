@@ -26,6 +26,7 @@
           <span id="connText">ยังไม่เชื่อมต่อฐานข้อมูล</span>
         </div>
         <button class="btn btn-sm" id="btnReload" type="button">โหลดข้อมูลใหม่</button>
+        <button class="btn btn-sm" type="button" id="btnLogout" hidden>ออก</button>
       </div>
     </div>
     <nav class="nav" aria-label="เมนูหลัก">
@@ -36,6 +37,16 @@
       <button class="nav-btn" data-tab="settings" hidden><span class="long">ตั้งค่า / นำเข้า</span><span class="short">ตั้งค่า</span></button>
     </nav>
   </header>
+
+  
+      <form class="card" id="adminLogin" hidden>
+        <div class="card-h"><h3>เข้าสู่ระบบ PW Cargo</h3></div>
+        <div class="card-b">
+          <div class="field"><label for="adminEmail">อีเมล</label><input type="email" id="adminEmail" autocomplete="username" required /></div>
+          <div class="field"><label for="adminPass">รหัสผ่าน</label><input type="password" id="adminPass" autocomplete="current-password" required /></div>
+          <button class="btn btn-primary" type="submit">เข้าสู่ระบบ</button>
+        </div>
+      </form>
 
   <main class="wrap">
     <!-- ENTRY -->
@@ -373,15 +384,6 @@
 
     <!-- SETTINGS -->
     <section class="panel" id="panel-settings">
-      <form class="card" id="adminLogin" hidden>
-        <div class="card-h"><h3>เข้าสู่ระบบผู้ดูแล</h3></div>
-        <div class="card-b">
-          <div class="field"><label for="adminEmail">อีเมล</label><input type="email" id="adminEmail" autocomplete="username" required /></div>
-          <div class="field"><label for="adminPass">รหัสผ่าน</label><input type="password" id="adminPass" autocomplete="current-password" required /></div>
-          <button class="btn btn-primary" type="submit">เข้าสู่ระบบ</button>
-        </div>
-      </form>
-      <div id="adminContent" hidden>
       <div class="page-head">
         <div>
           <h1 class="page-title">ตั้งค่าและนำเข้าข้อมูล</h1>
@@ -459,8 +461,6 @@
             <li>โค้ดโปรเจกต์นี้อยู่ในโฟลเดอร์ <code>pw-cargo-app/</code> — อัปขึ้น GitHub แล้วเปิด GitHub Pages เพื่อให้ทีมใช้งานร่วมกันได้</li>
           </ul>
         </div>
-      </div>
-        <button class="btn mt-12" type="button" id="btnLogout" hidden>ออกจากระบบ</button>
       </div>
     </section>
   </main>

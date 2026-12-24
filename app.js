@@ -106,14 +106,7 @@
       state.settings = db.settings || state.settings;
       return;
     }
-    // seed ตัวอย่างเล็กน้อยจากชีตจริง เพื่อให้เห็นภาพทันที
-    state.customers = [
-      {code:'GN-GN9001', name:'คุณณัฎฐยา', phone:'090-2466966', address:'ห้างหุ้นส่วนไคจู อินโนเวชั่น เลขที่ 11 ซ. 16/3 ศรีภูวนาถ ต.หาดใหญ่ อ.หาดใหญ่ จ.สงขลา 90110', carrier:'ขนส่งหาดใหญ่เอ็กซ์เพรส', note:'', map_url:'https://maps.app.goo.gl/AzTUNGsNBf84gpTDA'},
-      {code:'PW-XX2486_1', name:'หจก.โฮมแพ็คเกจจิ้ง', phone:'098-8246197', address:'185 ม.3 ต.ไชยสถาน อ.สารภี จ.เชียงใหม่ 50140', carrier:'ขนส่งนิ่มซี่เส็ง', note:'', map_url:''},
-      {code:'PW-SAOW59', name:'คุณเสาวลักษ์', phone:'092-6099559', address:'19/5 ซอย 5/2 ถนนเลียบคลองภาษีเจริญฝั่งใต้ แขวงหนองแขม กทม. 10160', carrier:'เข้ารับเอง', note:'', map_url:''},
-      {code:'PW-OX6013', name:'คุณชนกประพฤทธิ์', phone:'095-4408915', address:'125/1 หมู่ 9 ต.ปากแพรก อ.เมือง จ.กาญจนบุรี 71000', carrier:'ขนส่งมะม่วง', note:'', map_url:''},
-      {code:'KD-KD001', name:'ลูกค้า KD ตัวอย่าง', phone:'081-0000000', address:'ที่อยู่ตัวอย่าง จ.กรุงเทพฯ 10000', carrier:'แฟลช', note:'ตัวอย่าง', map_url:''}
-    ].map(c=>({ ...c, customer_group: groupOf(c.code) }));
+    state.customers = [];
     state.deliveries = [];
     state.trips = [...DEFAULT_TRIPS];
     state.rounds = [...DEFAULT_ROUNDS];
@@ -955,41 +948,35 @@
     }
   }
 
-  // ---------- admin ----------
-  // หน้าตั้งค่าเปิดด้วยลิงก์ ...#admin  สิทธิ์จริงตรวจที่ Supabase (RLS)
-  async function refreshAdmin(){
-    let isAdmin = false;
-    if (state.mode === 'supabase'){
-      try{
-        const { data, error } = await state.sb.rpc('is_admin');
-        isAdmin = !error && data === true;
-      }catch(e){ console.error(e); }
-    }
-    // ยังไม่ได้ตั้งค่า Supabase: เปิดให้กรอกค่าครั้งแรกได้
-    const open = isAdmin || !isConfigured(loadCfg());
-    const asked = location.hash === '#admin';
-    const tab = document.querySelector('.nav-btn[data-tab="settings"]');
-    tab.hidden = !(isAdmin || asked);
-    $('adminContent').hidden = !open;
-    $('adminLogin').hidden = open;
-    $('btnLogout').hidden = !isAdmin;
-    if (asked) tab.click();
-    else if (tab.hidden && tab.classList.contains('active')) document.querySelector('.nav-btn[data-tab="entry"]').click();
+  // ---------- login / สิทธิ์ ----------
+  // สิทธิ์จริงตรวจที่ Supabase (RLS) ส่วนนี้แค่ซ่อน/แสดงหน้าจอ
+  function showApp(allowed, isAdmin){
+    $('adminLogin').hidden = allowed;
+    document.querySelector('main.wrap').hidden = !allowed;
+    document.querySelector('.nav').hidden = !allowed;
+    document.querySelector('.nav-btn[data-tab="settings"]').hidden = !isAdmin;
+    $('btnReload').hidden = !allowed;
+    $('btnLogout').hidden = !(allowed && state.mode === 'supabase');
+  }
+  async function enterApp(){
+    if (state.mode !== 'supabase'){ await loadAll(); showApp(true, true); return true; }
+    const staff = await state.sb.rpc('is_staff');
+    if (staff.error || staff.data !== true){ showApp(false, false); setConn('warn','ยังไม่ได้เข้าสู่ระบบ'); return false; }
+    const admin = await state.sb.rpc('is_admin');
+    await loadAll();
+    showApp(true, admin.data === true);
+    return true;
   }
   async function adminLogin(e){
     e.preventDefault();
-    if (!state.sb){ toast('ยังไม่ได้เชื่อมต่อ Supabase'); return; }
     const { error } = await state.sb.auth.signInWithPassword({ email: $('adminEmail').value.trim(), password: $('adminPass').value });
     if (error){ toast('เข้าสู่ระบบไม่สำเร็จ: ' + error.message, 4000); return; }
     $('adminPass').value = '';
-    await loadAll();
-    await refreshAdmin();
-    if ($('adminContent').hidden){ await state.sb.auth.signOut(); toast('บัญชีนี้ไม่ใช่ผู้ดูแล', 4000); }
+    if (!(await enterApp())){ await state.sb.auth.signOut(); toast('บัญชีนี้ยังไม่ได้รับอนุญาต', 4000); }
   }
   async function adminLogout(){
     await state.sb.auth.signOut();
-    history.replaceState(null, '', location.pathname + location.search);
-    await refreshAdmin();
+    location.reload();
   }
 
   // ---------- events ----------
@@ -1103,7 +1090,6 @@
     // settings
     $('adminLogin').addEventListener('submit', adminLogin);
     $('btnLogout').addEventListener('click', adminLogout);
-    window.addEventListener('hashchange', refreshAdmin);
     $('btnSaveCfg').addEventListener('click', saveCfg);
     $('btnTestCfg').addEventListener('click', testCfg);
     $('btnSaveSettings').addEventListener('click', saveSettings);
@@ -1142,12 +1128,10 @@
     $('reportDate').value = t;
     bindEvents();
     initSupabase();
-    await loadAll();
-    renderAll();
-    await refreshAdmin();
+    await enterApp();
     // โหลดรายชื่อลูกค้าใหม่ทุก 1 นาที (ไม่แตะฟอร์มที่กำลังกรอก)
     setInterval(async ()=>{
-      if (state.mode !== 'supabase') return;
+      if (state.mode !== 'supabase' || document.querySelector('main.wrap').hidden) return;
       const { data, error } = await state.sb.from('customers').select('*').order('code', {ascending:true}).limit(5000);
       if (error || !data) return;
       state.customers = data.map(normalizeCustomer);
