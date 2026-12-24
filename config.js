@@ -1,8 +1,8 @@
 // ตั้งค่าการเชื่อมต่อ Supabase: Project Settings > API
 // ใช้ anon public key (การเขียน/อ่านควบคุมด้วย RLS policy ใน schema.sql)
 window.PW_CONFIG = {
-  SUPABASE_URL: 'https://YOUR_PROJECT.supabase.co',
-  SUPABASE_ANON_KEY: 'YOUR_SUPABASE_ANON_KEY',
+  SUPABASE_URL: 'https://iryrzrcegspzrswzxsls.supabase.co',
+  SUPABASE_ANON_KEY: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImlyeXJ6cmNlZ3NwenJzd3p4c2xzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgxMDg1MDksImV4cCI6MjExMzY4NDUwOX0.XsRmNB1F5fXj_78RUyAa7wvzkaBXnqvPUGQ9gw_Y8Ks',
   // ชื่อแอป
   APP_NAME: 'PW Cargo',
   // Google Sheet ID (ส่วนที่อยู่ระหว่าง /d/ กับ /edit)
