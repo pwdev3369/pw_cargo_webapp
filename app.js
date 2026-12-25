@@ -206,6 +206,7 @@
       carrier: String(r.carrier||'').trim(),
       carrier_group: r.carrier_group || carrierGroupOf(r.carrier),
       qty: Number(r.qty)||1,
+      vehicle_count: Number(r.vehicle_count)||1,
       note: String(r.note||'').trim(),
       status: r.status || 'ของอยู่โกดัง',
       created_at: r.created_at || '',
@@ -254,7 +255,7 @@
         code: row.code, name: row.name, phone: row.phone, address: row.address,
         carrier: row.carrier, carrier_group: row.carrier_group, qty: row.qty, note: row.note,
         status: row.status, created_at: row.created_at, trip: row.trip, box_id: row.box_id,
-        product_code: row.product_code, created_by: row.created_by
+        product_code: row.product_code, created_by: row.created_by, vehicle_count: row.vehicle_count
       };
       if (state.hasRoundColumn) payload.round = row.round;
       const { error } = await state.sb.from('deliveries').insert(payload);
@@ -275,7 +276,8 @@
         delivery_date: row.delivery_date, customer_group: row.customer_group,
         code: row.code, name: row.name, phone: row.phone, address: row.address,
         carrier: row.carrier, carrier_group: row.carrier_group, qty: row.qty, note: row.note,
-        status: row.status, trip: row.trip, box_id: row.box_id, product_code: row.product_code
+        status: row.status, trip: row.trip, box_id: row.box_id, product_code: row.product_code,
+        vehicle_count: row.vehicle_count
       };
       if (state.hasRoundColumn) payload.round = row.round;
       const { error } = await state.sb.from('deliveries').update(payload).eq('id', id);
@@ -382,7 +384,7 @@
             <span class="badge ${stClass}">${esc(d.status)}</span>
           </div>
           <div class="item-meta">
-            ${esc(d.carrier||'-')} ${d.trip?`· คัน ${esc(d.trip)}`:''} ${d.round?`· ${esc(d.round)}`:''} ${d.box_id?`· กล่อง ${esc(d.box_id)}`:''} · ${esc(String(d.qty||1))} ชิ้น
+            ${esc(d.carrier||'-')} ${d.trip?`· คัน ${esc(d.trip)}`:''} ${d.round?`· ${esc(d.round)}`:''} ${d.box_id?`· กล่อง ${esc(d.box_id)}`:''} · ${esc(String(d.qty||1))} ชิ้น · รถ ${esc(String(d.vehicle_count||1))} คัน
             ${d.note?`<br>หมายเหตุ: ${esc(d.note)}`:''}
           </div>
         </div>
@@ -485,7 +487,7 @@
         <td data-label="กล่อง" class="mono">${esc(d.box_id||'-')}</td>
         <td data-label="ลูกค้า">${contact}</td>
         <td data-label="ที่อยู่">${addr}</td>
-        <td data-label="จำนวน" class="num">${esc(String(d.qty||1))}</td>
+        <td data-label="จำนวน" class="num">${esc(String(d.qty||1))}<div class="muted small">รถ ${esc(String(d.vehicle_count||1))} คัน</div></td>
         <td class="num"><span class="badge ${stClass}">${esc(d.status)}</span></td>
         <td data-label="หมายเหตุ">${esc(d.note||'')}</td>
       </tr>`;
@@ -583,6 +585,7 @@
         carrier: $('fCarrier').value.trim(),
         carrier_group: $('fCarrierGroup').value || carrierGroupOf($('fCarrier').value),
         qty: Math.max(1, Number($('fQty').value)||1),
+        vehicle_count: Math.max(1, Math.floor(Number($('fVehicles').value))||1),
         note: $('fNote').value.trim(),
         status: $('fStatus').value,
         trip: $('fTrip').value,
@@ -655,6 +658,7 @@
       $('fRound').value = item.round || '';
       $('fBoxId').value = item.box_id || '';
       $('fQty').value = item.qty || 1;
+      $('fVehicles').value = item.vehicle_count || 1;
       $('fProductCode').value = item.product_code || '';
       $('fStatus').value = item.status || 'ของอยู่โกดัง';
       $('fNote').value = item.note || '';
@@ -911,7 +915,7 @@
     lines.push(`รวม ${items.length} รายการ / ${items.reduce((s,d)=>s+(Number(d.qty)||0),0)} ชิ้น`);
     lines.push('');
     items.forEach((d,i)=>{
-      lines.push(`${i+1}. ${d.code} ${d.name||''} | ${d.phone||''} | ${d.address||''} | ขนส่ง: ${d.carrier||'-'}${d.trip?` | คัน/เที่ยว ${d.trip}`:''}${d.round?` | ${d.round}`:''} | ${d.qty||1} ชิ้น | ${d.status}${d.box_id?` | กล่อง ${d.box_id}`:''}${d.note?` | ${d.note}`:''}`);
+      lines.push(`${i+1}. ${d.code} ${d.name||''} | ${d.phone||''} | ${d.address||''} | ขนส่ง: ${d.carrier||'-'}${d.trip?` | คัน/เที่ยว ${d.trip}`:''}${d.round?` | ${d.round}`:''} | ${d.qty||1} ชิ้น | รถ ${d.vehicle_count||1} คัน | ${d.status}${d.box_id?` | กล่อง ${d.box_id}`:''}${d.note?` | ${d.note}`:''}`);
     });
     const text = lines.join('\n');
     try{
@@ -994,7 +998,7 @@
   // ---------- จำข้อความที่กรอกค้างและตัวกรองตอนรีเฟรช ----------
   // ใช้ sessionStorage: อยู่เฉพาะแท็บนี้ ปิดแท็บแล้วหาย
   const SS_DRAFT = 'pw_draft';
-  const DRAFT_IDS = ['custSearch','fCode','fGroup','fName','fPhone','fAddress','fCarrier','fCarrierGroup','fTrip','fRound','fBoxId','fQty','fProductCode','fStatus','fNote',
+  const DRAFT_IDS = ['custSearch','fCode','fGroup','fName','fPhone','fAddress','fCarrier','fCarrierGroup','fTrip','fRound','fBoxId','fQty','fVehicles','fProductCode','fStatus','fNote',
     'entryDate','entryFilterText','labelDate','labelTrip','labelRound','labelCarrier','labelRepeatQty',
     'reportDate','reportGroup','reportTrip','reportRound','reportStatus','custDirSearch','custDirGroup'];
   let draftReady = false; // ห้ามบันทึกทับก่อนคืนค่าเสร็จ

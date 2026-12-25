@@ -7,7 +7,7 @@ create table public.deliveries (
   id text primary key, delivery_date date not null, customer_group text, code text not null,
   name text, phone text, address text, carrier text, carrier_group text, qty int default 1,
   note text, status text, created_at timestamptz default now(), trip text, round text,
-  box_id text, product_code text, created_by text
+  box_id text, product_code text, created_by text, vehicle_count int not null default 1
 );
 create index on public.deliveries (delivery_date);
 create table public.trips (name text primary key, sort_order int default 0, active boolean default true);
