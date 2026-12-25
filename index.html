@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./styles.css?v=20261225c" />
+  <link rel="stylesheet" href="./styles.css?v=20261225d" />
 </head>
 <body>
   <header class="topbar no-print">
@@ -203,7 +203,7 @@
       <div class="page-head">
         <div>
           <h1 class="page-title">ของในโกดัง</h1>
-          <p class="page-desc">รายการสถานะ "ของอยู่โกดัง" ทุกวันที่ ของเก่าสุดอยู่บน</p>
+          <p class="page-desc">รายการที่ยังไม่ส่งแล้ว (ของอยู่โกดัง และ กำลังส่ง) ทุกวันที่ ของเก่าสุดอยู่บน</p>
         </div>
       </div>
       <div class="stats stats-3">
@@ -244,7 +244,7 @@
       <div class="page-head no-print">
         <div>
           <h1 class="page-title">พิมพ์ใบปะหน้า A4</h1>
-          <p class="page-desc">เลือกวันที่และกลุ่ม แล้วพิมพ์ใบปะหน้า 2 คอลัมน์บนกระดาษ A4 (แสดงเฉพาะของที่ยังอยู่โกดัง)</p>
+          <p class="page-desc">เลือกวันที่และกลุ่ม แล้วพิมพ์ใบปะหน้า 2 คอลัมน์บนกระดาษ A4 (ไม่แสดงรายการที่ส่งแล้ว)</p>
         </div>
         <div class="btn-row">
           <button class="btn btn-primary" type="button" id="btnPrintLabels">พิมพ์ A4</button>
@@ -285,7 +285,7 @@
                 <input type="checkbox" id="labelRepeatQty" /> พิมพ์ซ้ำตามจำนวนชิ้น
               </label>
               <label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:400">
-                <input type="checkbox" id="labelShowShipped" /> รวมรายการที่ส่งออกแล้ว
+                <input type="checkbox" id="labelShowShipped" /> รวมรายการที่ส่งแล้ว
               </label>
             </div>
           </div>
@@ -565,7 +565,7 @@
   <div id="toast" role="status" aria-live="polite"></div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="./config.js?v=20261225c"></script>
-  <script src="./app.js?v=20261225c"></script>
+  <script src="./config.js?v=20261225d"></script>
+  <script src="./app.js?v=20261225d"></script>
 </body>
 </html>

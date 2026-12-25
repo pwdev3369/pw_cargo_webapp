@@ -148,7 +148,7 @@
     if (recent.error) return recent;
     const byId = new Map((recent.data||[]).map(r=>[r.id, r]));
     for (let from=0; ; from+=1000){
-      const res = await state.sb.from('deliveries').select('*').eq('status','ของอยู่โกดัง').order('id').range(from, from+999);
+      const res = await state.sb.from('deliveries').select('*').in('status',['ของอยู่โกดัง','กำลังส่ง']).order('id').range(from, from+999);
       if (res.error) return res;
       (res.data||[]).forEach(r=>byId.set(r.id, r));
       if ((res.data||[]).length < 1000) break;
@@ -418,7 +418,7 @@
     const carrier = $('labelCarrier').value || 'ALL';
     return state.deliveries.filter(d=>{
       if (d.delivery_date !== date) return false;
-      if (!$('labelShowShipped').checked && d.status !== 'ของอยู่โกดัง') return false; // ส่งออกแล้วซ่อนไว้ เว้นแต่ติ๊กให้แสดง
+      if (!$('labelShowShipped').checked && d.status === 'ส่งแล้ว') return false; // ส่งออกแล้วซ่อนไว้ เว้นแต่ติ๊กให้แสดง
       if (group !== 'ALL' && d.customer_group !== group) return false;
       if (trip !== 'ALL' && d.trip !== trip) return false;
       if (round !== 'ALL' && d.round !== round) return false;
@@ -544,7 +544,7 @@
     const q = ($('stockSearch').value||'').trim().toLowerCase();
     const g = $('stockGroup').value;
     const items = state.deliveries.filter(d=>{
-      if (d.status !== 'ของอยู่โกดัง') return false;
+      if (d.status === 'ส่งแล้ว') return false;
       if (g !== 'ALL' && d.customer_group !== g) return false;
       return !q || [d.code,d.name,d.phone,d.box_id,d.product_code,d.carrier,d.trip,d.note].join(' ').toLowerCase().includes(q);
     }).sort((a,b)=>a.delivery_date.localeCompare(b.delivery_date) || a.code.localeCompare(b.code,'th'));
@@ -555,12 +555,12 @@
       const days = Math.round((Date.parse(todayISO()) - Date.parse(d.delivery_date)) / 86400000);
       return `<tr>
         <td data-label="วันที่">${esc(fmtThaiDate(d.delivery_date))}${days>0?`<div class="muted small">ค้าง ${days} วัน</div>`:''}</td>
-        <td data-label="รหัส" class="mono">${esc(d.code)}</td>
+        <td data-label="รหัส" class="mono">${esc(d.code)}<div><span class="badge ${d.status==='กำลังส่ง'?'st-ship':'st-wait'}">${esc(d.status||'ของอยู่โกดัง')}</span></div></td>
         <td data-label="ลูกค้า">${esc(d.name||'-')}${d.note?`<div class="muted small">${esc(d.note)}</div>`:''}</td>
         <td data-label="กล่อง" class="mono">${esc(d.box_id||'-')}</td>
         <td data-label="ชิ้น">${esc(String(d.qty||1))}</td>
         <td data-label="ขนส่ง">${esc(d.carrier||'-')}</td>
-        <td class="t-right"><button class="btn btn-sm" data-ship="${esc(d.id)}">นำออกส่ง</button></td>
+        <td class="t-right"><button class="btn btn-sm" data-ship="${esc(d.id)}">${d.status==='กำลังส่ง'?'ส่งแล้ว':'นำออกส่ง'}</button></td>
       </tr>`;
     }).join('') || '<tr><td colspan="7" class="empty">ไม่มีของค้างในโกดังตามที่เลือก</td></tr>';
   }
@@ -576,8 +576,10 @@
     const btn = e.target.closest('[data-ship]');
     if (!btn) return;
     const item = state.deliveries.find(d=>d.id===btn.dataset.ship);
-    if (!item || !confirm(`นำ ${item.code} (${item.name}) ออกจากโกดัง และเปลี่ยนเป็น "กำลังส่ง" ใช่ไหม?`)) return;
-    try{ await updateDelivery(item.id, {status:'กำลังส่ง'}); renderAll(); toast('เปลี่ยนเป็นกำลังส่งแล้ว'); }
+    if (!item) return;
+    const next = item.status === 'กำลังส่ง' ? 'ส่งแล้ว' : 'กำลังส่ง';
+    if (!confirm(`เปลี่ยน ${item.code} (${item.name}) เป็น "${next}" ใช่ไหม?${next==='ส่งแล้ว'?' รายการจะหายจากหน้าโกดัง':''}`)) return;
+    try{ await updateDelivery(item.id, {status:next}); renderAll(); toast('เปลี่ยนสถานะเป็น ' + next); }
     catch(err){ toast('อัปเดตไม่สำเร็จ: ' + (err.message||err)); }
   }
 
