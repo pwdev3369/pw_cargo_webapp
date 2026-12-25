@@ -418,7 +418,7 @@
     const carrier = $('labelCarrier').value || 'ALL';
     return state.deliveries.filter(d=>{
       if (d.delivery_date !== date) return false;
-      if (d.status !== 'ของอยู่โกดัง') return false; // ส่งออกแล้วไม่ต้องพิมพ์ใบปะหน้า
+      if (!$('labelShowShipped').checked && d.status !== 'ของอยู่โกดัง') return false; // ส่งออกแล้วซ่อนไว้ เว้นแต่ติ๊กให้แสดง
       if (group !== 'ALL' && d.customer_group !== group) return false;
       if (trip !== 'ALL' && d.trip !== trip) return false;
       if (round !== 'ALL' && d.round !== round) return false;
@@ -1053,7 +1053,7 @@
   // ใช้ sessionStorage: อยู่เฉพาะแท็บนี้ ปิดแท็บแล้วหาย
   const SS_DRAFT = 'pw_draft';
   const DRAFT_IDS = ['custSearch','fCode','fGroup','fName','fPhone','fAddress','fCarrier','fCarrierGroup','fTrip','fRound','fBoxId','fQty','fProductCode','fStatus','fNote',
-    'entryDate','entryFilterText','labelDate','labelTrip','labelRound','labelCarrier','labelRepeatQty',
+    'entryDate','entryFilterText','labelDate','labelTrip','labelRound','labelCarrier','labelRepeatQty','labelShowShipped',
     'reportDate','reportGroup','reportTrip','reportRound','reportStatus','custDirSearch','custDirGroup','stockSearch','stockGroup'];
   let draftReady = false; // ห้ามบันทึกทับก่อนคืนค่าเสร็จ
 
@@ -1159,7 +1159,7 @@
         renderLabelSheet();
       });
     });
-    ['labelDate','labelTrip','labelRound','labelCarrier','labelRepeatQty'].forEach(id=> $(id).addEventListener('change', renderLabelSheet));
+    ['labelDate','labelTrip','labelRound','labelCarrier','labelRepeatQty','labelShowShipped'].forEach(id=> $(id).addEventListener('change', renderLabelSheet));
     $('btnPrintLabels').addEventListener('click', printLabels);
 
     // report
