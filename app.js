@@ -1002,6 +1002,7 @@
         if (tab==='labels') renderLabelSheet();
         if (tab==='report') renderReport();
         if (tab==='customers') renderCustomerDir();
+        history.replaceState(null, '', '#' + tab); // จำหน้าไว้ตอนรีเฟรช
       });
     });
 
@@ -1135,9 +1136,14 @@
     $('entryDate').value = t;
     $('labelDate').value = t;
     $('reportDate').value = t;
+    const savedTab = location.hash.slice(1); // อ่านก่อนมีการเปลี่ยนหน้า
     bindEvents();
+    const openTab = (t)=> document.querySelector(`.nav-btn[data-tab="${CSS.escape(t)}"]`)?.click();
+    if (savedTab) openTab(savedTab);
     initSupabase();
     await enterApp();
+    // หน้าที่ไม่มีสิทธิ์เห็น (ตั้งค่า) ให้กลับไปหน้าบันทึก
+    if (document.querySelector('.nav-btn.active').hidden && !document.querySelector('main.wrap').hidden) openTab('entry');
     // โหลดรายชื่อลูกค้าใหม่ทุก 1 นาที (ไม่แตะฟอร์มที่กำลังกรอก)
     setInterval(async ()=>{
       if (state.mode !== 'supabase' || document.querySelector('main.wrap').hidden) return;
