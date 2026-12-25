@@ -749,6 +749,15 @@
 
   async function importCustomers(rows){
     if (!rows.length){ toast('ไม่พบข้อมูลลูกค้าที่นำเข้าได้'); return 0; }
+    // รวมรหัสซ้ำก่อนส่ง (ฐานข้อมูลไม่รับรหัสซ้ำในชุดเดียวกัน) ช่องว่างเติมจากแถวถัดไป
+    const byCode = new Map();
+    for (const r of rows){
+      if (!r.code) continue;
+      const first = byCode.get(r.code);
+      if (!first) byCode.set(r.code, { ...r });
+      else Object.keys(r).forEach(k=>{ if (!first[k]) first[k] = r[k]; });
+    }
+    rows = [...byCode.values()];
     let ok=0;
     // upsert in chunks for supabase
     if (state.mode === 'supabase'){
