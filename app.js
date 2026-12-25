@@ -418,6 +418,7 @@
     const carrier = $('labelCarrier').value || 'ALL';
     return state.deliveries.filter(d=>{
       if (d.delivery_date !== date) return false;
+      if (d.status !== 'ของอยู่โกดัง') return false; // ส่งออกแล้วไม่ต้องพิมพ์ใบปะหน้า
       if (group !== 'ALL' && d.customer_group !== group) return false;
       if (trip !== 'ALL' && d.trip !== trip) return false;
       if (round !== 'ALL' && d.round !== round) return false;
@@ -569,7 +570,7 @@
     const res = await fetchDeliveries();
     if (res.error){ toast('โหลดข้อมูลโกดังไม่สำเร็จ: ' + res.error.message); return; }
     state.deliveries = res.data.map(normalizeDelivery);
-    renderStock(); renderEntryList();
+    renderStock(); renderEntryList(); renderLabelSheet();
   }
   async function handleStockClick(e){
     const btn = e.target.closest('[data-ship]');
@@ -1100,7 +1101,7 @@
         document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
         const panel = document.getElementById('panel-'+tab);
         if (panel) panel.classList.add('active');
-        if (tab==='labels') renderLabelSheet();
+        if (tab==='labels') { renderLabelSheet(); refreshStock(); }
         if (tab==='stock') refreshStock();
         if (tab==='report') renderReport();
         if (tab==='customers') renderCustomerDir();
