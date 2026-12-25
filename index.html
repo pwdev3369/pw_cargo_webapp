@@ -31,6 +31,7 @@
     </div>
     <nav class="nav" aria-label="เมนูหลัก">
       <button class="nav-btn active" data-tab="entry"><span class="long">บันทึกรายการ</span><span class="short">บันทึก</span></button>
+      <button class="nav-btn" data-tab="stock"><span class="long">ของในโกดัง</span><span class="short">โกดัง</span></button>
       <button class="nav-btn" data-tab="labels"><span class="long">พิมพ์ใบปะหน้า A4</span><span class="short">ใบปะหน้า</span></button>
       <button class="nav-btn" data-tab="report"><span class="long">รายงานส่งมอบ</span><span class="short">รายงาน</span></button>
       <button class="nav-btn" data-tab="customers"><span class="long">ลูกค้า</span><span class="short">ลูกค้า</span></button>
@@ -192,6 +193,47 @@
             <div id="entryList" class="item-list">
               <div class="empty">ยังไม่มีรายการในวันที่นี้</div>
             </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- STOCK -->
+    <section class="panel" id="panel-stock">
+      <div class="page-head">
+        <div>
+          <h1 class="page-title">ของในโกดัง</h1>
+          <p class="page-desc">รายการสถานะ "ของอยู่โกดัง" ทุกวันที่ ของเก่าสุดอยู่บน</p>
+        </div>
+      </div>
+      <div class="stats stats-3">
+        <div class="stat"><div class="stat-label">รายการ</div><div class="stat-val" id="skCount">0</div></div>
+        <div class="stat"><div class="stat-label">จำนวนชิ้น</div><div class="stat-val" id="skQty">0</div></div>
+        <div class="stat"><div class="stat-label">ลูกค้า</div><div class="stat-val" id="skCust">0</div></div>
+      </div>
+      <div class="card">
+        <div class="card-b">
+          <div class="toolbar">
+            <div class="field grow">
+              <label for="stockSearch">ค้นหา</label>
+              <input type="text" id="stockSearch" placeholder="รหัส, ชื่อ, ID กล่อง, ขนส่ง..." />
+            </div>
+            <div class="field">
+              <label for="stockGroup">กลุ่ม</label>
+              <select id="stockGroup">
+                <option value="ALL">ทั้งหมด</option>
+                <option value="PW">PW</option>
+                <option value="KD">KD</option>
+                <option value="GN">GN</option>
+                <option value="อื่นๆ">อื่นๆ</option>
+              </select>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>วันที่บันทึก</th><th>รหัส</th><th>ลูกค้า</th><th>ID กล่อง</th><th>ชิ้น</th><th>ขนส่ง</th><th></th></tr></thead>
+              <tbody id="stockBody"></tbody>
+            </table>
           </div>
         </div>
       </div>

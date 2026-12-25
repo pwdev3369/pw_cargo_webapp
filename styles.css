@@ -116,7 +116,7 @@ td{padding:8px;border-bottom:1px solid var(--line-soft);vertical-align:top}
   .brand-sub,#connText,.page-desc{display:none}
   .wrap,.topbar-inner{padding-left:12px;padding-right:12px}
   .nav{position:fixed;left:0;right:0;bottom:0;z-index:30;background:#000;border-top:1px solid var(--line);padding:0 0 env(safe-area-inset-bottom);gap:0}
-  .nav-btn{flex:1;border-bottom:0;border-top:3px solid transparent;padding:14px 2px;font-size:13px}
+  .nav-btn{flex:1;min-width:0;white-space:nowrap;border-bottom:0;border-top:3px solid transparent;padding:14px 0;font-size:12px}
   .nav-btn.active{border-top-color:var(--red)}
   .nav-btn .long{display:none} .nav-btn .short{display:inline}
   .grid-2{grid-template-columns:minmax(0,1fr)}
@@ -175,3 +175,8 @@ input,select,textarea,.btn{border-radius:10px}
 }
 /* หน้าล็อกอินผู้ดูแล */
 #adminLogin{max-width:380px;margin:24px auto}
+
+/* สถิติ 3 ช่อง (หน้าโกดัง) */
+.stats.stats-3{grid-template-columns:repeat(3,1fr)}
+.stats.stats-3 .stat{border-bottom:0;border-right:1px solid var(--line)}
+.stats.stats-3 .stat:last-child{border-right:0}

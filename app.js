@@ -142,13 +142,27 @@
     }
   }
 
+  // รายการล่าสุด + ของค้างโกดังทั้งหมด (Supabase ส่งได้ครั้งละไม่เกิน 1000 แถว จึงดึงเป็นชุด)
+  async function fetchDeliveries(){
+    const recent = await state.sb.from('deliveries').select('*').order('created_at', {ascending:false}).limit(1000);
+    if (recent.error) return recent;
+    const byId = new Map((recent.data||[]).map(r=>[r.id, r]));
+    for (let from=0; ; from+=1000){
+      const res = await state.sb.from('deliveries').select('*').eq('status','ของอยู่โกดัง').order('id').range(from, from+999);
+      if (res.error) return res;
+      (res.data||[]).forEach(r=>byId.set(r.id, r));
+      if ((res.data||[]).length < 1000) break;
+    }
+    return { data: [...byId.values()].sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at))) };
+  }
+
   async function loadAll(){
     if (state.mode !== 'supabase'){ renderAll(); return; }
     try{
       setConn('warn','กำลังโหลดข้อมูล...');
       const [cRes, dRes, tRes, sRes] = await Promise.all([
         state.sb.from('customers').select('*').order('code', {ascending:true}).limit(5000),
-        state.sb.from('deliveries').select('*').order('created_at', {ascending:false}).limit(2000),
+        fetchDeliveries(),
         state.sb.from('trips').select('*').order('sort_order', {ascending:true}),
         state.sb.from('app_settings').select('*'),
       ]);
@@ -309,6 +323,7 @@
     renderEntryList();
     renderLabelSheet();
     renderReport();
+    renderStock();
     renderCustomerDir();
     syncSettingsForm();
   }
@@ -521,6 +536,48 @@
         <td class="t-right"><button class="btn btn-sm" data-cact="edit" data-code="${esc(c.code)}">แก้ไข</button></td>
       </tr>`;
     }).join('');
+  }
+
+  // ---------- โกดัง ----------
+  function renderStock(){
+    const q = ($('stockSearch').value||'').trim().toLowerCase();
+    const g = $('stockGroup').value;
+    const items = state.deliveries.filter(d=>{
+      if (d.status !== 'ของอยู่โกดัง') return false;
+      if (g !== 'ALL' && d.customer_group !== g) return false;
+      return !q || [d.code,d.name,d.phone,d.box_id,d.product_code,d.carrier,d.trip,d.note].join(' ').toLowerCase().includes(q);
+    }).sort((a,b)=>a.delivery_date.localeCompare(b.delivery_date) || a.code.localeCompare(b.code,'th'));
+    $('skCount').textContent = items.length;
+    $('skQty').textContent = items.reduce((s,d)=>s+(Number(d.qty)||0),0);
+    $('skCust').textContent = new Set(items.map(d=>d.code)).size;
+    $('stockBody').innerHTML = items.map(d=>{
+      const days = Math.round((Date.parse(todayISO()) - Date.parse(d.delivery_date)) / 86400000);
+      return `<tr>
+        <td data-label="วันที่">${esc(fmtThaiDate(d.delivery_date))}${days>0?`<div class="muted small">ค้าง ${days} วัน</div>`:''}</td>
+        <td data-label="รหัส" class="mono">${esc(d.code)}</td>
+        <td data-label="ลูกค้า">${esc(d.name||'-')}${d.note?`<div class="muted small">${esc(d.note)}</div>`:''}</td>
+        <td data-label="กล่อง" class="mono">${esc(d.box_id||'-')}</td>
+        <td data-label="ชิ้น">${esc(String(d.qty||1))}</td>
+        <td data-label="ขนส่ง">${esc(d.carrier||'-')}</td>
+        <td class="t-right"><button class="btn btn-sm" data-ship="${esc(d.id)}">นำออกส่ง</button></td>
+      </tr>`;
+    }).join('') || '<tr><td colspan="7" class="empty">ไม่มีของค้างในโกดังตามที่เลือก</td></tr>';
+  }
+  async function refreshStock(){
+    renderStock();
+    if (state.mode !== 'supabase') return;
+    const res = await fetchDeliveries();
+    if (res.error){ toast('โหลดข้อมูลโกดังไม่สำเร็จ: ' + res.error.message); return; }
+    state.deliveries = res.data.map(normalizeDelivery);
+    renderStock(); renderEntryList();
+  }
+  async function handleStockClick(e){
+    const btn = e.target.closest('[data-ship]');
+    if (!btn) return;
+    const item = state.deliveries.find(d=>d.id===btn.dataset.ship);
+    if (!item || !confirm(`นำ ${item.code} (${item.name}) ออกจากโกดัง และเปลี่ยนเป็น "กำลังส่ง" ใช่ไหม?`)) return;
+    try{ await updateDelivery(item.id, {status:'กำลังส่ง'}); renderAll(); toast('เปลี่ยนเป็นกำลังส่งแล้ว'); }
+    catch(err){ toast('อัปเดตไม่สำเร็จ: ' + (err.message||err)); }
   }
 
   // ---------- form actions ----------
@@ -996,7 +1053,7 @@
   const SS_DRAFT = 'pw_draft';
   const DRAFT_IDS = ['custSearch','fCode','fGroup','fName','fPhone','fAddress','fCarrier','fCarrierGroup','fTrip','fRound','fBoxId','fQty','fProductCode','fStatus','fNote',
     'entryDate','entryFilterText','labelDate','labelTrip','labelRound','labelCarrier','labelRepeatQty',
-    'reportDate','reportGroup','reportTrip','reportRound','reportStatus','custDirSearch','custDirGroup'];
+    'reportDate','reportGroup','reportTrip','reportRound','reportStatus','custDirSearch','custDirGroup','stockSearch','stockGroup'];
   let draftReady = false; // ห้ามบันทึกทับก่อนคืนค่าเสร็จ
 
   function saveDraft(){
@@ -1029,7 +1086,7 @@
     }
     document.querySelector(`#entryGroupChips [data-group="${d.entryGroup}"]`)?.click();
     document.querySelector(`#labelGroupChips [data-group="${d.labelGroup}"]`)?.click();
-    renderEntryList(); renderLabelSheet(); renderReport(); renderCustomerDir();
+    renderEntryList(); renderLabelSheet(); renderReport(); renderStock(); renderCustomerDir();
   }
 
   // ---------- events ----------
@@ -1044,6 +1101,7 @@
         const panel = document.getElementById('panel-'+tab);
         if (panel) panel.classList.add('active');
         if (tab==='labels') renderLabelSheet();
+        if (tab==='stock') refreshStock();
         if (tab==='report') renderReport();
         if (tab==='customers') renderCustomerDir();
         history.replaceState(null, '', '#' + tab); // จำหน้าไว้ตอนรีเฟรช
@@ -1067,6 +1125,11 @@
         renderEntryList();
       });
     });
+
+    // โกดัง
+    $('stockSearch').addEventListener('input', renderStock);
+    $('stockGroup').addEventListener('change', renderStock);
+    $('stockBody').addEventListener('click', handleStockClick);
 
     // customer search
     $('custSearch').addEventListener('input', handleCustSearch);
