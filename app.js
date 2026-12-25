@@ -968,12 +968,13 @@
     $('btnLogout').hidden = !(allowed && state.mode === 'supabase');
   }
   async function enterApp(){
-    if (state.mode !== 'supabase'){ await loadAll(); showApp(true, true); return true; }
+    if (state.mode !== 'supabase'){ await loadAll(); showApp(true, true); restoreDraft(); return true; }
     const staff = await state.sb.rpc('is_staff');
     if (staff.error || staff.data !== true){ showApp(false, false); setConn('warn','ยังไม่ได้เข้าสู่ระบบ'); return false; }
     const admin = await state.sb.rpc('is_admin');
     await loadAll();
     showApp(true, admin.data === true);
+    restoreDraft();
     return true;
   }
   async function adminLogin(e){
@@ -985,7 +986,50 @@
   }
   async function adminLogout(){
     await state.sb.auth.signOut();
+    draftReady = false;
+    sessionStorage.removeItem(SS_DRAFT);
     location.reload();
+  }
+
+  // ---------- จำข้อความที่กรอกค้างและตัวกรองตอนรีเฟรช ----------
+  // ใช้ sessionStorage: อยู่เฉพาะแท็บนี้ ปิดแท็บแล้วหาย
+  const SS_DRAFT = 'pw_draft';
+  const DRAFT_IDS = ['custSearch','fCode','fGroup','fName','fPhone','fAddress','fCarrier','fCarrierGroup','fTrip','fRound','fBoxId','fQty','fProductCode','fStatus','fNote',
+    'entryDate','entryFilterText','labelDate','labelTrip','labelRound','labelCarrier','labelRepeatQty',
+    'reportDate','reportGroup','reportTrip','reportRound','reportStatus','custDirSearch','custDirGroup'];
+  let draftReady = false; // ห้ามบันทึกทับก่อนคืนค่าเสร็จ
+
+  function saveDraft(){
+    if (!draftReady) return;
+    const values = {};
+    DRAFT_IDS.forEach(id=>{ const el = $(id); values[id] = el.type === 'checkbox' ? el.checked : el.value; });
+    try{
+      sessionStorage.setItem(SS_DRAFT, JSON.stringify({ values, editing: state.editingDeliveryId, entryGroup: state.entryGroup, labelGroup: state.labelGroup }));
+    }catch(e){}
+  }
+  function restoreDraft(){
+    let d = null;
+    try{ d = JSON.parse(sessionStorage.getItem(SS_DRAFT) || 'null'); }catch(e){}
+    draftReady = true;
+    if (!d) return;
+    // ถ้ารายการที่กำลังแก้ถูกลบไปแล้ว ไม่คืนฟอร์ม (กันบันทึกเป็นรายการใหม่ซ้ำ)
+    const lostEdit = d.editing && !state.deliveries.some(x=>x.id===d.editing);
+    Object.entries(d.values || {}).forEach(([id,v])=>{
+      const el = $(id);
+      if (!el || (lostEdit && (id === 'custSearch' || /^f[A-Z]/.test(id)))) return;
+      if (el.type === 'checkbox') el.checked = !!v;
+      else if (el.tagName !== 'SELECT' || [...el.options].some(o=>o.value===v)) el.value = v;
+    });
+    if (d.editing && !lostEdit){
+      state.editingDeliveryId = d.editing;
+      $('editingId').value = d.editing;
+      $('btnSaveDelivery').textContent = 'บันทึกการแก้ไข';
+      $('btnCancelEdit').style.display = 'inline-flex';
+      $('saveHint').textContent = `กำลังแก้ไขรายการ ${$('fCode').value}`;
+    }
+    document.querySelector(`#entryGroupChips [data-group="${d.entryGroup}"]`)?.click();
+    document.querySelector(`#labelGroupChips [data-group="${d.labelGroup}"]`)?.click();
+    renderEntryList(); renderLabelSheet(); renderReport(); renderCustomerDir();
   }
 
   // ---------- events ----------
@@ -1138,6 +1182,8 @@
     $('reportDate').value = t;
     const savedTab = location.hash.slice(1); // อ่านก่อนมีการเปลี่ยนหน้า
     bindEvents();
+    window.addEventListener('pagehide', saveDraft);
+    document.addEventListener('visibilitychange', ()=>{ if (document.visibilityState === 'hidden') saveDraft(); });
     const openTab = (t)=> document.querySelector(`.nav-btn[data-tab="${CSS.escape(t)}"]`)?.click();
     if (savedTab) openTab(savedTab);
     initSupabase();
