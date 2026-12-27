@@ -19,6 +19,10 @@
   const state = {
     sb: null,
     mode: 'local', // 'supabase' | 'local'
+    hasShipColumn: false,
+    stockStatus: 'ALL',
+    stockSort: { key: 'delivery_date', dir: 1 },
+    stockSel: new Set(),
     hasRoundColumn: false, // ตรวจว่าฐานข้อมูลมีคอลัมน์ round แล้วหรือยัง
     customers: [],
     deliveries: [],
@@ -177,6 +181,7 @@
       // ตรวจว่าตาราง deliveries มีคอลัมน์ round แล้วหรือยัง (ถ้ายังไม่มี จะไม่ส่งคอลัมน์นี้ตอนบันทึก)
       const rProbe = await state.sb.from('deliveries').select('round').limit(1);
       state.hasRoundColumn = !rProbe.error;
+      state.hasShipColumn = !(await state.sb.from('deliveries').select('ship_date').limit(1)).error;
       setConn('ok', `เชื่อมต่อแล้ว (Supabase) · ลูกค้า ${state.customers.length} ราย`);
       $('cfgStatus').className = 'notice ok';
       $('cfgStatus').textContent = `เชื่อมต่อ Supabase สำเร็จ — ลูกค้า ${state.customers.length} ราย, รายการส่ง ${state.deliveries.length} ราย`;
@@ -228,6 +233,7 @@
       box_id: String(r.box_id||'').trim(),
       product_code: String(r.product_code||'').trim(),
       created_by: String(r.created_by||'').trim(),
+      ship_date: String(r.ship_date||'').slice(0,10),
     };
   }
   // ---------- CRUD ----------
@@ -262,6 +268,7 @@
     if (!row.created_at) row.created_at = new Date().toISOString();
     row.customer_group = groupOf(row.code);
     row.carrier_group = carrierGroupOf(row.carrier);
+    row.ship_date = row.status === 'ของอยู่โกดัง' ? '' : (row.ship_date || row.delivery_date);
     if (state.mode === 'supabase'){
       const payload = {
         id: row.id, delivery_date: row.delivery_date, customer_group: row.customer_group,
@@ -271,6 +278,7 @@
         product_code: row.product_code, created_by: row.created_by
       };
       if (state.hasRoundColumn) payload.round = row.round;
+      if (state.hasShipColumn) payload.ship_date = row.ship_date || null;
       const { error } = await state.sb.from('deliveries').insert(payload);
       if (error) throw error;
     }
@@ -284,6 +292,7 @@
     const row = normalizeDelivery({ ...state.deliveries[idx], ...patch, id });
     row.customer_group = groupOf(row.code);
     row.carrier_group = carrierGroupOf(row.carrier);
+    row.ship_date = row.status === 'ของอยู่โกดัง' ? '' : (row.ship_date || todayISO());
     if (state.mode === 'supabase'){
       const payload = {
         delivery_date: row.delivery_date, customer_group: row.customer_group,
@@ -292,12 +301,26 @@
         status: row.status, trip: row.trip, box_id: row.box_id, product_code: row.product_code
       };
       if (state.hasRoundColumn) payload.round = row.round;
+      if (state.hasShipColumn) payload.ship_date = row.ship_date || null;
       const { error } = await state.sb.from('deliveries').update(payload).eq('id', id);
       if (error) throw error;
     }
     state.deliveries[idx] = row;
     if (state.mode!=='supabase') saveLocalDb();
     return row;
+  }
+  // แก้หลายรายการในคำสั่งเดียว (สำเร็จทั้งหมดหรือไม่เปลี่ยนเลย)
+  async function patchDeliveries(ids, patch){
+    if (state.mode === 'supabase'){
+      const payload = { ...patch };
+      if ('ship_date' in payload){ if (state.hasShipColumn) payload.ship_date = payload.ship_date || null; else delete payload.ship_date; }
+      if (!state.hasRoundColumn) delete payload.round;
+      const { data, error } = await state.sb.from('deliveries').update(payload).in('id', ids).select('id');
+      if (error) throw error;
+      if ((data||[]).length !== ids.length){ await refreshStock(); throw new Error('บางรายการถูกลบหรือเปลี่ยนไปแล้ว ตรวจรายการอีกครั้ง'); }
+    }
+    state.deliveries.forEach(d=>{ if (ids.includes(d.id)) Object.assign(d, patch); });
+    if (state.mode!=='supabase') saveLocalDb();
   }
   async function deleteDelivery(id){
     if (state.mode === 'supabase'){
@@ -333,12 +356,18 @@
     $('setSenderPhone').value = state.settings.sender_phone || '';
   }
 
+  function fillSelect(id, allText, values){
+    const keep = $(id).value;
+    $(id).innerHTML = `<option value="ALL">${allText}</option>` + values.map(v=>`<option value="${esc(v)}">${esc(v)}</option>`).join('');
+    if (values.includes(keep)) $(id).value = keep;
+  }
   function renderTrips(){
     const opts = '<option value="">- เลือก -</option>' + state.trips.map(t=>`<option value="${esc(t)}">${esc(t)}</option>`).join('');
     $('fTrip').innerHTML = opts;
     const optsAll = '<option value="ALL">ทุกคัน/เที่ยว</option>' + state.trips.map(t=>`<option value="${esc(t)}">${esc(t)}</option>`).join('');
     $('labelTrip').innerHTML = '<option value="ALL">ทุกคัน</option>' + state.trips.map(t=>`<option value="${esc(t)}">${esc(t)}</option>`).join('');
     $('reportTrip').innerHTML = optsAll;
+    fillSelect('stockTrip', 'ทุกคัน', state.trips);
   }
 
   function renderRounds(){
@@ -351,6 +380,7 @@
     const filterOpts = '<option value="ALL">ทุกรอบ</option>' + state.rounds.map(r=>`<option value="${esc(r)}">${esc(r)}</option>`).join('');
     $('labelRound').innerHTML = filterOpts;
     $('reportRound').innerHTML = filterOpts;
+    fillSelect('stockRound', 'ทุกรอบ', state.rounds);
     if (state.rounds.includes(keepLabel)) $('labelRound').value = keepLabel;
     if (state.rounds.includes(keepReport)) $('reportRound').value = keepReport;
   }
@@ -366,6 +396,7 @@
     const keepL = $('labelCarrier').value;
     $('labelCarrier').innerHTML = opts;
     if (keepL) $('labelCarrier').value = keepL;
+    fillSelect('stockCarrier', 'ทุกขนส่ง', list);
   }
 
   function getSelectedDate(){ return $('entryDate').value || todayISO(); }
@@ -450,6 +481,14 @@
     });
     grid.innerHTML = cards.join('') || '<div class="empty" style="grid-column:1/-1">ไม่มีรายการ</div>';
   }
+  // ของที่ออกแล้วนับตามวันส่งออก ของที่ยังอยู่โกดังนับตามวันบันทึก
+  const reportDateOf = (d)=> d.status === 'ของอยู่โกดัง' ? d.delivery_date : (d.ship_date || d.delivery_date);
+  const tripTitle = (d)=> `${d.trip || 'ยังไม่ระบุคัน'} · ${d.round || 'ยังไม่ระบุรอบ'}`;
+  function tripSummary(items){
+    const map = new Map();
+    items.forEach(d=>{ const k = tripTitle(d), v = map.get(k) || { n:0, qty:0 }; v.n++; v.qty += Number(d.qty)||0; map.set(k, v); });
+    return map;
+  }
   function getReportItems(){
     const date = $('reportDate').value || todayISO();
     const group = $('reportGroup').value;
@@ -457,7 +496,7 @@
     const round = $('reportRound').value;
     const status = $('reportStatus').value;
     return state.deliveries.filter(d=>{
-      if (d.delivery_date !== date) return false;
+      if (reportDateOf(d) !== date) return false;
       if (group !== 'ALL' && d.customer_group !== group) return false;
       if (trip !== 'ALL' && d.trip !== trip) return false;
       if (round !== 'ALL' && d.round !== round) return false;
@@ -491,11 +530,14 @@
       body.innerHTML = '<tr><td colspan="8" class="muted" style="text-align:center;padding:18px">ไม่มีข้อมูลตามเงื่อนไขที่เลือก</td></tr>';
       return;
     }
+    const groups = tripSummary(items);
     body.innerHTML = items.map((d,i)=>{
+      const k = tripTitle(d), g = groups.get(k);
+      const head = i === 0 || tripTitle(items[i-1]) !== k ? `<tr class="trip-row"><td colspan="8">${esc(k)} : ${g.n} รายการ ${g.qty} ชิ้น</td></tr>` : '';
       const contact = `${esc(d.name||'-')}${d.phone?`<div class="muted small">${esc(d.phone)}</div>`:''}`;
       const addr = `${esc(d.address||'-')}${d.carrier?`<div class="muted small">ขนส่ง: ${esc(d.carrier)}</div>`:''}${d.trip?`<div class="muted small">คัน/เที่ยว: ${esc(d.trip)}</div>`:''}${d.round?`<div class="muted small">รอบรถ: ${esc(d.round)}</div>`:''}`;
       const stClass = d.status==='ส่งแล้ว'?'st-done':(d.status==='กำลังส่ง'?'st-ship':'st-wait');
-      return `<tr>
+      return head + `<tr>
         <td class="num">${i+1}</td>
         <td data-label="รหัส" class="mono">${esc(d.code||'-')}</td>
         <td data-label="กล่อง" class="mono">${esc(d.box_id||'-')}</td>
@@ -540,29 +582,57 @@
   }
 
   // ---------- โกดัง ----------
-  function renderStock(){
+  function getStockItems(){
     const q = ($('stockSearch').value||'').trim().toLowerCase();
-    const g = $('stockGroup').value;
-    const items = state.deliveries.filter(d=>{
+    const g = $('stockGroup').value, carrier = $('stockCarrier').value, trip = $('stockTrip').value, round = $('stockRound').value;
+    const { key, dir } = state.stockSort;
+    return state.deliveries.filter(d=>{
       if (d.status === 'ส่งแล้ว') return false;
+      if (state.stockStatus !== 'ALL' && d.status !== state.stockStatus) return false;
       if (g !== 'ALL' && d.customer_group !== g) return false;
-      return !q || [d.code,d.name,d.phone,d.box_id,d.product_code,d.carrier,d.trip,d.note].join(' ').toLowerCase().includes(q);
-    }).sort((a,b)=>a.delivery_date.localeCompare(b.delivery_date) || a.code.localeCompare(b.code,'th'));
-    $('skCount').textContent = items.length;
-    $('skQty').textContent = items.reduce((s,d)=>s+(Number(d.qty)||0),0);
-    $('skCust').textContent = new Set(items.map(d=>d.code)).size;
+      if (carrier && carrier !== 'ALL' && d.carrier !== carrier) return false;
+      if (trip && trip !== 'ALL' && d.trip !== trip) return false;
+      if (round && round !== 'ALL' && d.round !== round) return false;
+      return !q || [d.code,d.name,d.phone,d.box_id,d.product_code,d.carrier,d.trip,d.round,d.note].join(' ').toLowerCase().includes(q);
+    }).sort((a,b)=> dir * (key === 'qty' ? a.qty-b.qty : String(a[key]).localeCompare(String(b[key]),'th')) || a.code.localeCompare(b.code,'th'));
+  }
+  function renderStock(){
+    const items = getStockItems();
+    // เลือกค้างได้เฉพาะรายการที่มองเห็นอยู่ กันส่งของที่ถูกกรองซ่อน
+    state.stockSel = new Set(items.filter(d=>state.stockSel.has(d.id)).map(d=>d.id));
+    const open = state.deliveries.filter(d=>d.status !== 'ส่งแล้ว');
+    document.querySelectorAll('#stockTabs [data-status]').forEach(b=>{
+      const st = b.dataset.status;
+      b.setAttribute('aria-pressed', String(st === state.stockStatus));
+      b.querySelector('b').textContent = st === 'ALL' ? open.length : open.filter(d=>d.status === st).length;
+    });
+    document.querySelectorAll('#panel-stock [data-sort]').forEach(b=>{
+      const on = b.dataset.sort === state.stockSort.key;
+      b.closest('th').setAttribute('aria-sort', on ? (state.stockSort.dir>0?'ascending':'descending') : 'none');
+    });
     $('stockBody').innerHTML = items.map(d=>{
       const days = Math.round((Date.parse(todayISO()) - Date.parse(d.delivery_date)) / 86400000);
-      return `<tr>
-        <td data-label="วันที่">${esc(fmtThaiDate(d.delivery_date))}${days>0?`<div class="muted small">ค้าง ${days} วัน</div>`:''}</td>
-        <td data-label="รหัส" class="mono">${esc(d.code)}<div><span class="badge ${d.status==='กำลังส่ง'?'st-ship':'st-wait'}">${esc(d.status||'ของอยู่โกดัง')}</span></div></td>
-        <td data-label="ลูกค้า">${esc(d.name||'-')}${d.note?`<div class="muted small">${esc(d.note)}</div>`:''}</td>
-        <td data-label="กล่อง" class="mono">${esc(d.box_id||'-')}</td>
-        <td data-label="ชิ้น">${esc(String(d.qty||1))}</td>
-        <td data-label="ขนส่ง">${esc(d.carrier||'-')}</td>
-        <td class="t-right"><button class="btn btn-sm" data-ship="${esc(d.id)}">${d.status==='กำลังส่ง'?'ส่งแล้ว':'นำออกส่ง'}</button></td>
+      const trip = [d.trip, d.round].filter(Boolean).join(' · ');
+      const on = state.stockSel.has(d.id);
+      return `<tr class="${on?'on':''}">
+        <td class="c"><label><input type="checkbox" data-pick="${esc(d.id)}" aria-label="เลือก ${esc(d.code)}" ${on?'checked':''}></label></td>
+        <td class="code">${esc(d.code)}<span class="st ${d.status==='กำลังส่ง'?'ship':''}">${esc(d.status)}</span></td>
+        <td>${esc(d.name||'-')}<small class="narrow">${esc([d.carrier, trip, d.box_id, fmtThaiDate(d.delivery_date)].filter(Boolean).join(' · '))}</small>${d.note?`<small>${esc(d.note)}</small>`:''}</td>
+        <td class="wide">${esc(d.box_id||'-')}</td>
+        <td class="wide">${esc(d.carrier||'-')}</td>
+        <td class="wide">${esc(trip||'-')}</td>
+        <td class="wide">${esc(fmtThaiDate(d.delivery_date))}${days>0?`<small>ค้าง ${days} วัน</small>`:''}</td>
+        <td class="n">${esc(String(d.qty||1))}</td>
+        <td class="act"><button type="button" class="btn btn-sm" data-ship="${esc(d.id)}">${d.status==='กำลังส่ง'?'ส่งแล้ว':'ส่งออก'}</button></td>
       </tr>`;
-    }).join('') || '<tr><td colspan="7" class="empty">ไม่มีของค้างในโกดังตามที่เลือก</td></tr>';
+    }).join('') || '<tr><td colspan="9" class="empty">ไม่มีของค้างตามที่เลือก</td></tr>';
+    $('stockTotal').textContent = `รวม ${items.length} รายการ · ${items.reduce((s,d)=>s+d.qty,0)} ชิ้น · ลูกค้า ${new Set(items.map(d=>d.code)).size} ราย`;
+    $('stockAll').checked = !!items.length && items.every(d=>state.stockSel.has(d.id));
+    const picked = items.filter(d=>state.stockSel.has(d.id));
+    $('stockBar').hidden = !picked.length;
+    $('stockPicked').textContent = `เลือก ${picked.length} รายการ`;
+    $('btnBulkSend').hidden = !picked.some(d=>d.status === 'ของอยู่โกดัง');
+    $('btnBulkDone').hidden = !picked.some(d=>d.status === 'กำลังส่ง');
   }
   async function refreshStock(){
     renderStock();
@@ -572,15 +642,92 @@
     state.deliveries = res.data.map(normalizeDelivery);
     renderStock(); renderEntryList(); renderLabelSheet();
   }
-  async function handleStockClick(e){
+
+  let sendIds = [], lastSend = null, undoTimer = null;
+  function openSendBox(ids){
+    sendIds = ids;
+    const items = state.deliveries.filter(d=>ids.includes(d.id));
+    const same = (k, list)=> items.every(d=>d[k] === items[0][k]) && list.includes(items[0][k]) ? items[0][k] : '';
+    const radios = (name, list, checked)=> list.map(v=>`<label><input type="radio" name="${name}" value="${esc(v)}" required ${v===checked?'checked':''}>${esc(v)}</label>`).join('');
+    $('sendTrips').innerHTML = radios('trip', state.trips, same('trip', state.trips));
+    $('sendRounds').innerHTML = radios('round', state.rounds, same('round', state.rounds));
+    $('sendCount').textContent = items.length === 1 ? `${items[0].code} ${items[0].name}` : `${items.length} รายการ`;
+    $('sendModal').classList.add('show');
+    $('sendTrips').querySelector('input')?.focus();
+  }
+  const closeSendBox = ()=> $('sendModal').classList.remove('show');
+  async function handleSend(e){
+    e.preventDefault();
+    const f = new FormData(e.target), trip = f.get('trip'), round = f.get('round');
+    const ids = sendIds;
+    const before = state.deliveries.filter(d=>ids.includes(d.id)).map(d=>({ id:d.id, status:d.status, trip:d.trip, round:d.round, ship_date:d.ship_date }));
+    const btn = $('btnConfirmSend'); btn.disabled = true;
+    try{
+      await patchDeliveries(ids, { status:'กำลังส่ง', trip, round, ship_date: todayISO() });
+      state.stockSel.clear(); closeSendBox(); renderAll();
+      lastSend = before;
+      $('undoText').textContent = `ส่งออก ${ids.length} รายการ ${trip} ${round}`;
+      $('stockUndo').hidden = false;
+      clearTimeout(undoTimer); undoTimer = setTimeout(()=>{ $('stockUndo').hidden = true; }, 10000);
+    }catch(err){ toast('ส่งออกไม่สำเร็จ: ' + (err.message||err), 4000); }
+    finally{ btn.disabled = false; }
+  }
+  async function undoSend(){
+    if (!lastSend) return;
+    const rows = lastSend; lastSend = null; $('stockUndo').hidden = true;
+    try{
+      for (const { id, ...prev } of rows) await patchDeliveries([id], prev);
+      toast('เลิกทำแล้ว');
+    }catch(err){ toast('เลิกทำไม่สำเร็จ: ' + (err.message||err), 4000); }
+    renderAll();
+  }
+  async function markDone(ids){
+    const items = state.deliveries.filter(d=>ids.includes(d.id));
+    const label = items.length === 1 ? `${items[0].code} (${items[0].name})` : `${items.length} รายการ`;
+    if (!confirm(`เปลี่ยน ${label} เป็น "ส่งแล้ว" ใช่ไหม? รายการจะหายจากหน้าโกดัง`)) return;
+    try{
+      await patchDeliveries(ids, { status:'ส่งแล้ว' });
+      state.stockSel.clear(); renderAll(); toast('เปลี่ยนสถานะเป็น ส่งแล้ว');
+    }catch(err){ toast('อัปเดตไม่สำเร็จ: ' + (err.message||err)); }
+  }
+  function handleStockClick(e){
     const btn = e.target.closest('[data-ship]');
     if (!btn) return;
     const item = state.deliveries.find(d=>d.id===btn.dataset.ship);
     if (!item) return;
-    const next = item.status === 'กำลังส่ง' ? 'ส่งแล้ว' : 'กำลังส่ง';
-    if (!confirm(`เปลี่ยน ${item.code} (${item.name}) เป็น "${next}" ใช่ไหม?${next==='ส่งแล้ว'?' รายการจะหายจากหน้าโกดัง':''}`)) return;
-    try{ await updateDelivery(item.id, {status:next}); renderAll(); toast('เปลี่ยนสถานะเป็น ' + next); }
-    catch(err){ toast('อัปเดตไม่สำเร็จ: ' + (err.message||err)); }
+    if (item.status === 'กำลังส่ง') markDone([item.id]); else openSendBox([item.id]);
+  }
+  const pickedBy = (status)=> getStockItems().filter(d=>state.stockSel.has(d.id) && d.status === status).map(d=>d.id);
+  function bindStock(){
+    $('stockSearch').addEventListener('input', renderStock);
+    ['stockGroup','stockCarrier','stockTrip','stockRound'].forEach(id=> $(id).addEventListener('change', renderStock));
+    $('stockBody').addEventListener('click', handleStockClick);
+    $('stockBody').addEventListener('change', (e)=>{
+      const id = e.target.dataset.pick;
+      if (!id) return;
+      if (e.target.checked) state.stockSel.add(id); else state.stockSel.delete(id);
+      renderStock();
+      $('stockBody').querySelector(`[data-pick="${CSS.escape(id)}"]`)?.focus();
+    });
+    $('stockAll').addEventListener('change', ()=>{
+      const on = $('stockAll').checked;
+      getStockItems().forEach(d=> on ? state.stockSel.add(d.id) : state.stockSel.delete(d.id));
+      renderStock();
+    });
+    document.querySelectorAll('#stockTabs [data-status]').forEach(b=> b.addEventListener('click', ()=>{ state.stockStatus = b.dataset.status; renderStock(); }));
+    document.querySelectorAll('#panel-stock [data-sort]').forEach(b=> b.addEventListener('click', ()=>{
+      const s = state.stockSort, key = b.dataset.sort;
+      state.stockSort = { key, dir: s.key === key ? -s.dir : 1 };
+      renderStock();
+    }));
+    $('btnBulkSend').addEventListener('click', ()=>openSendBox(pickedBy('ของอยู่โกดัง')));
+    $('btnBulkDone').addEventListener('click', ()=>markDone(pickedBy('กำลังส่ง')));
+    $('btnBulkClear').addEventListener('click', ()=>{ state.stockSel.clear(); renderStock(); });
+    $('sendForm').addEventListener('submit', handleSend);
+    $('btnCancelSend').addEventListener('click', closeSendBox);
+    $('sendModal').addEventListener('click', (e)=>{ if (e.target === $('sendModal')) closeSendBox(); });
+    $('sendModal').addEventListener('keydown', (e)=>{ if (e.key === 'Escape') closeSendBox(); });
+    $('btnUndoSend').addEventListener('click', undoSend);
   }
 
   // ---------- form actions ----------
@@ -970,7 +1117,10 @@
     lines.push(`Report Delivery ประจำวันที่ ${fmtThaiDate(date)}${group!=='ALL'?` (กลุ่ม ${group})`:''}${trip!=='ALL'?` คัน/เที่ยว ${trip}`:''}${round!=='ALL'?` รอบรถ ${round}`:''}`);
     lines.push(`รวม ${items.length} รายการ / ${items.reduce((s,d)=>s+(Number(d.qty)||0),0)} ชิ้น`);
     lines.push('');
+    const groups = tripSummary(items);
     items.forEach((d,i)=>{
+      const k = tripTitle(d), g = groups.get(k);
+      if (i === 0 || tripTitle(items[i-1]) !== k) lines.push(`${i?'\n':''}[${k}] ${g.n} รายการ ${g.qty} ชิ้น`);
       lines.push(`${i+1}. ${d.code} ${d.name||''} | ${d.phone||''} | ${d.address||''} | ขนส่ง: ${d.carrier||'-'}${d.trip?` | คัน/เที่ยว ${d.trip}`:''}${d.round?` | ${d.round}`:''} | ${d.qty||1} ชิ้น | ${d.status}${d.box_id?` | กล่อง ${d.box_id}`:''}${d.note?` | ${d.note}`:''}`);
     });
     const text = lines.join('\n');
@@ -1056,7 +1206,7 @@
   const SS_DRAFT = 'pw_draft';
   const DRAFT_IDS = ['custSearch','fCode','fGroup','fName','fPhone','fAddress','fCarrier','fCarrierGroup','fTrip','fRound','fBoxId','fQty','fProductCode','fStatus','fNote',
     'entryDate','entryFilterText','labelDate','labelTrip','labelRound','labelCarrier','labelRepeatQty','labelShowShipped',
-    'reportDate','reportGroup','reportTrip','reportRound','reportStatus','custDirSearch','custDirGroup','stockSearch','stockGroup'];
+    'reportDate','reportGroup','reportTrip','reportRound','reportStatus','custDirSearch','custDirGroup','stockSearch','stockGroup','stockCarrier','stockTrip','stockRound'];
   let draftReady = false; // ห้ามบันทึกทับก่อนคืนค่าเสร็จ
 
   function saveDraft(){
@@ -1129,10 +1279,7 @@
       });
     });
 
-    // โกดัง
-    $('stockSearch').addEventListener('input', renderStock);
-    $('stockGroup').addEventListener('change', renderStock);
-    $('stockBody').addEventListener('click', handleStockClick);
+    bindStock();
 
     // customer search
     $('custSearch').addEventListener('input', handleCustSearch);

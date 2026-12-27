@@ -180,3 +180,42 @@ input,select,textarea,.btn{border-radius:10px}
 .stats.stats-3{grid-template-columns:repeat(3,1fr)}
 .stats.stats-3 .stat{border-bottom:0;border-right:1px solid var(--line)}
 .stats.stats-3 .stat:last-child{border-right:0}
+
+/* หน้าโกดัง: ตารางแน่น */
+[hidden]{display:none!important}
+.stock-tabs{display:flex;gap:2px;border-bottom:2px solid var(--red);margin-bottom:12px}
+.stock-tabs button{flex:1;max-width:220px;min-height:44px;font:inherit;font-size:14px;color:var(--muted);background:var(--panel);border:0;border-radius:10px 10px 0 0;cursor:pointer}
+.stock-tabs button b{font-size:17px;font-variant-numeric:tabular-nums;margin-right:4px}
+.stock-tabs button[aria-pressed="true"]{background:var(--red);color:#fff}
+.dense{table-layout:fixed;font-size:13.5px;margin-top:10px}
+.dense th,.dense td{border:1px solid var(--line-soft);padding:4px 8px;vertical-align:middle;overflow-wrap:anywhere;height:44px}
+.dense th button{font:inherit;color:inherit;background:none;border:0;padding:0;width:100%;text-align:inherit;cursor:pointer;min-height:32px}
+.dense th[aria-sort="ascending"] button::after{content:" ▲"} .dense th[aria-sort="descending"] button::after{content:" ▼"}
+.dense tbody tr:nth-child(even){background:var(--panel)}
+.dense tr.on{background:#45121b}
+.dense small{display:block;color:var(--muted);font-size:12px}
+.dense small.narrow{display:none}
+.dense .c{width:44px;padding:0;text-align:center} .dense .c label{display:grid;place-items:center;min-height:42px}
+.dense .c input{width:20px;height:20px;min-height:0;accent-color:var(--red)}
+.dense .code{width:110px;font-weight:700}
+.dense .st{display:block;font-size:11px;font-weight:400;color:var(--warn)} .dense .st.ship{color:var(--text)}
+.dense .n{width:56px;text-align:right;font-variant-numeric:tabular-nums}
+.dense .act{width:100px;text-align:center} .dense .act .btn{width:100%;padding-left:4px;padding-right:4px}
+.stock-total{font-weight:700;font-size:14px}
+.stock-bar{position:sticky;bottom:8px;z-index:20;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center;background:#000;border:1px solid var(--red);border-radius:14px;padding:8px 12px;margin-top:8px}
+.radios{border:0;padding:0;margin:0 0 14px}
+.radios div{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+.radios label{display:flex;align-items:center;gap:8px;min-height:44px;padding:4px 14px;border:1px solid var(--line);border-radius:12px;margin:0;font-size:15px;color:var(--text)}
+.radios label:has(:checked){border-color:var(--red);background:#45121b}
+.radios input{width:18px;height:18px;min-height:0;accent-color:var(--red)}
+.trip-row td{font-weight:700;background:var(--panel-2)}
+@media (max-width:760px){
+  table.dense{display:table} .dense thead{display:table-header-group!important} .dense tbody{display:table-row-group}
+  .dense tr{display:table-row;border:0;margin:0;padding:0}
+  .dense th,.dense td{display:table-cell;border:1px solid var(--line-soft);padding:4px 5px}
+  .dense .wide{display:none} .dense small.narrow{display:block}
+  .dense .code{width:82px;font-size:12.5px} .dense .n{width:38px} .dense .act{width:72px} .dense .c{width:36px}
+  .stock-bar{bottom:calc(58px + env(safe-area-inset-bottom))}
+  .rtable .trip-row{padding:6px 10px}
+}
+@media print{ .trip-row td{background:#eee!important;color:#000} }

@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./styles.css?v=20261225d" />
+  <link rel="stylesheet" href="./styles.css?v=20261226a" />
 </head>
 <body>
   <header class="topbar no-print">
@@ -206,36 +206,54 @@
           <p class="page-desc">รายการที่ยังไม่ส่งแล้ว (ของอยู่โกดัง และ กำลังส่ง) ทุกวันที่ ของเก่าสุดอยู่บน</p>
         </div>
       </div>
-      <div class="stats stats-3">
-        <div class="stat"><div class="stat-label">รายการ</div><div class="stat-val" id="skCount">0</div></div>
-        <div class="stat"><div class="stat-label">จำนวนชิ้น</div><div class="stat-val" id="skQty">0</div></div>
-        <div class="stat"><div class="stat-label">ลูกค้า</div><div class="stat-val" id="skCust">0</div></div>
+      <div class="stock-tabs" id="stockTabs">
+        <button type="button" data-status="ALL"><b>0</b> ทั้งหมด</button>
+        <button type="button" data-status="ของอยู่โกดัง"><b>0</b> ของอยู่โกดัง</button>
+        <button type="button" data-status="กำลังส่ง"><b>0</b> กำลังส่ง</button>
       </div>
-      <div class="card">
-        <div class="card-b">
-          <div class="toolbar">
-            <div class="field grow">
-              <label for="stockSearch">ค้นหา</label>
-              <input type="text" id="stockSearch" placeholder="รหัส, ชื่อ, ID กล่อง, ขนส่ง..." />
-            </div>
-            <div class="field">
-              <label for="stockGroup">กลุ่ม</label>
-              <select id="stockGroup">
-                <option value="ALL">ทั้งหมด</option>
-                <option value="PW">PW</option>
-                <option value="KD">KD</option>
-                <option value="GN">GN</option>
-                <option value="อื่นๆ">อื่นๆ</option>
-              </select>
-            </div>
-          </div>
-          <div class="table-wrap">
-            <table>
-              <thead><tr><th>วันที่บันทึก</th><th>รหัส</th><th>ลูกค้า</th><th>ID กล่อง</th><th>ชิ้น</th><th>ขนส่ง</th><th></th></tr></thead>
-              <tbody id="stockBody"></tbody>
-            </table>
-          </div>
+      <div class="toolbar">
+        <div class="field grow">
+          <label for="stockSearch">ค้นหา</label>
+          <input type="text" id="stockSearch" placeholder="รหัส, ชื่อ, ID กล่อง, ขนส่ง..." />
         </div>
+        <div class="field">
+          <label for="stockGroup">กลุ่ม</label>
+          <select id="stockGroup">
+            <option value="ALL">ทั้งหมด</option>
+            <option value="PW">PW</option>
+            <option value="KD">KD</option>
+            <option value="GN">GN</option>
+            <option value="อื่นๆ">อื่นๆ</option>
+          </select>
+        </div>
+        <div class="field"><label for="stockCarrier">ขนส่ง</label><select id="stockCarrier"></select></div>
+        <div class="field"><label for="stockTrip">คัน/เที่ยว</label><select id="stockTrip"></select></div>
+        <div class="field"><label for="stockRound">รอบรถ</label><select id="stockRound"></select></div>
+      </div>
+      <table class="dense">
+        <thead><tr>
+          <th class="c"><label><input type="checkbox" id="stockAll" aria-label="เลือกทั้งหมดที่แสดง"></label></th>
+          <th class="code"><button type="button" data-sort="code">รหัส</button></th>
+          <th><button type="button" data-sort="name">ลูกค้า</button></th>
+          <th class="wide">ID กล่อง</th>
+          <th class="wide"><button type="button" data-sort="carrier">ขนส่ง</button></th>
+          <th class="wide"><button type="button" data-sort="trip">รถ / รอบ</button></th>
+          <th class="wide"><button type="button" data-sort="delivery_date">วันที่บันทึก</button></th>
+          <th class="n"><button type="button" data-sort="qty">ชิ้น</button></th>
+          <th class="act">สั่งงาน</th>
+        </tr></thead>
+        <tbody id="stockBody"></tbody>
+      </table>
+      <p class="stock-total" id="stockTotal"></p>
+      <div class="stock-bar" id="stockBar" hidden>
+        <span id="stockPicked"></span>
+        <button type="button" class="btn btn-sm" id="btnBulkClear">ล้างที่เลือก</button>
+        <button type="button" class="btn btn-sm" id="btnBulkDone">ส่งแล้ว</button>
+        <button type="button" class="btn btn-sm btn-primary" id="btnBulkSend">ส่งออก</button>
+      </div>
+      <div class="stock-bar" id="stockUndo" hidden role="status">
+        <span id="undoText"></span>
+        <button type="button" class="btn btn-sm" id="btnUndoSend">เลิกทำ</button>
       </div>
     </section>
 
@@ -562,10 +580,27 @@
     </div>
   </div>
 
+  <div class="modal-backdrop no-print" id="sendModal">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="sendTitle">
+      <div class="modal-h"><h3 id="sendTitle">ส่งออก</h3></div>
+      <div class="modal-b">
+        <p id="sendCount"></p>
+        <form id="sendForm">
+          <fieldset class="radios"><legend>ไปรถคันไหน</legend><div id="sendTrips"></div></fieldset>
+          <fieldset class="radios"><legend>รอบรถ</legend><div id="sendRounds"></div></fieldset>
+          <div class="btn-row">
+            <button type="button" class="btn" id="btnCancelSend">ยกเลิก</button>
+            <button type="submit" class="btn btn-primary" id="btnConfirmSend">ยืนยันส่งออก</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
   <div id="toast" role="status" aria-live="polite"></div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="./config.js?v=20261225d"></script>
-  <script src="./app.js?v=20261225d"></script>
+  <script src="./config.js?v=20261226a"></script>
+  <script src="./app.js?v=20261226a"></script>
 </body>
 </html>
