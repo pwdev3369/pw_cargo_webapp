@@ -20,6 +20,7 @@
     sb: null,
     mode: 'local', // 'supabase' | 'local'
     hasShipColumn: false,
+    history: [],
     stockStatus: 'ALL',
     stockSort: { key: 'delivery_date', dir: 1 },
     stockSel: new Set(),
@@ -368,6 +369,7 @@
     $('labelTrip').innerHTML = '<option value="ALL">ทุกคัน</option>' + state.trips.map(t=>`<option value="${esc(t)}">${esc(t)}</option>`).join('');
     $('reportTrip').innerHTML = optsAll;
     fillSelect('stockTrip', 'ทุกคัน', state.trips);
+    fillSelect('histTrip', 'ทุกคัน', state.trips);
   }
 
   function renderRounds(){
@@ -728,6 +730,67 @@
     $('sendModal').addEventListener('click', (e)=>{ if (e.target === $('sendModal')) closeSendBox(); });
     $('sendModal').addEventListener('keydown', (e)=>{ if (e.key === 'Escape') closeSendBox(); });
     $('btnUndoSend').addEventListener('click', undoSend);
+  }
+
+  // ---------- ประวัติส่งแล้ว ----------
+  // ดึงจากฐานข้อมูลตามช่วงวันส่ง (ไม่จำกัดแค่ 1000 รายการล่าสุด) รายการเก่าที่ไม่มีวันส่ง ใช้วันที่บันทึก
+  let histSeq = 0;
+  const sentDate = (d)=> d.ship_date || d.delivery_date;
+  async function loadHistory(){
+    const from = $('histFrom').value, to = $('histTo').value, seq = ++histSeq;
+    const inRange = (d)=> d.status === 'ส่งแล้ว' && (!from || sentDate(d) >= from) && (!to || sentDate(d) <= to);
+    if (state.mode !== 'supabase'){ state.history = state.deliveries.filter(inRange); renderHistory(); return; }
+    $('histTotal').textContent = 'กำลังโหลด…';
+    const rows = [];
+    for (let start=0; ; start+=1000){
+      let query = state.sb.from('deliveries').select('*').eq('status','ส่งแล้ว');
+      if (state.hasShipColumn){
+        const range = (col)=> [from && `${col}.gte.${from}`, to && `${col}.lte.${to}`].filter(Boolean);
+        if (from || to) query = query.or(`and(${range('ship_date').join(',')}),and(${['ship_date.is.null', ...range('delivery_date')].join(',')})`);
+      } else {
+        if (from) query = query.gte('delivery_date', from);
+        if (to) query = query.lte('delivery_date', to);
+      }
+      const res = await query.order('id').range(start, start+999);
+      if (seq !== histSeq) return;
+      if (res.error){ state.history = []; renderHistory(); $('histTotal').textContent = 'โหลดประวัติไม่สำเร็จ: ' + res.error.message; return; }
+      rows.push(...res.data);
+      if (res.data.length < 1000) break;
+    }
+    state.history = rows.map(normalizeDelivery).filter(inRange);
+    renderHistory();
+  }
+  function renderHistory(){
+    const q = ($('histSearch').value||'').trim().toLowerCase(), trip = $('histTrip').value;
+    const items = state.history.filter(d=>{
+      if (trip && trip !== 'ALL' && d.trip !== trip) return false;
+      return !q || [d.code,d.name,d.phone,d.box_id,d.carrier,d.note].join(' ').toLowerCase().includes(q);
+    }).sort((a,b)=> sentDate(b).localeCompare(sentDate(a)) || a.code.localeCompare(b.code,'th'));
+    $('histBody').innerHTML = items.slice(0,500).map(d=>{
+      const tripText = [d.trip, d.round].filter(Boolean).join(' · ');
+      return `<tr>
+        <td class="date">${esc(fmtThaiDate(sentDate(d)))}</td>
+        <td class="code">${esc(d.code)}</td>
+        <td>${esc(d.name||'-')}<small class="narrow">${esc([d.carrier, tripText, d.box_id].filter(Boolean).join(' · '))}</small>${d.note?`<small>${esc(d.note)}</small>`:''}</td>
+        <td class="wide">${esc(d.box_id||'-')}</td>
+        <td class="wide">${esc(d.carrier||'-')}</td>
+        <td class="wide">${esc(tripText||'-')}</td>
+        <td class="n">${esc(String(d.qty||1))}</td>
+        <td class="act"><button type="button" class="btn btn-sm" data-back="${esc(d.id)}">ดึงกลับ</button></td>
+      </tr>`;
+    }).join('') || '<tr><td colspan="8" class="empty">ไม่มีของที่ส่งแล้วในช่วงนี้</td></tr>';
+    $('histTotal').textContent = `รวม ${items.length} รายการ · ${items.reduce((n,d)=>n+d.qty,0)} ชิ้น` + (items.length>500 ? ' (แสดง 500 รายการแรก เลือกช่วงวันให้แคบลง)' : '');
+  }
+  async function handleHistoryClick(e){
+    const btn = e.target.closest('[data-back]');
+    if (!btn) return;
+    const item = state.history.find(d=>d.id===btn.dataset.back);
+    if (!item || !confirm(`ดึง ${item.code} (${item.name}) กลับเป็น "กำลังส่ง" ใช่ไหม?`)) return;
+    try{
+      await patchDeliveries([item.id], { status:'กำลังส่ง' });
+      if (state.mode === 'supabase') await refreshStock();
+      renderAll(); await loadHistory(); toast('ดึงกลับแล้ว ดูได้ที่หน้าโกดัง');
+    }catch(err){ toast('ดึงกลับไม่สำเร็จ: ' + (err.message||err), 4000); }
   }
 
   // ---------- form actions ----------
@@ -1206,7 +1269,7 @@
   const SS_DRAFT = 'pw_draft';
   const DRAFT_IDS = ['custSearch','fCode','fGroup','fName','fPhone','fAddress','fCarrier','fCarrierGroup','fTrip','fRound','fBoxId','fQty','fProductCode','fStatus','fNote',
     'entryDate','entryFilterText','labelDate','labelTrip','labelRound','labelCarrier','labelRepeatQty','labelShowShipped',
-    'reportDate','reportGroup','reportTrip','reportRound','reportStatus','custDirSearch','custDirGroup','stockSearch','stockGroup','stockCarrier','stockTrip','stockRound'];
+    'reportDate','reportGroup','reportTrip','reportRound','reportStatus','custDirSearch','custDirGroup','stockSearch','stockGroup','stockCarrier','stockTrip','stockRound','histFrom','histTo','histSearch','histTrip'];
   let draftReady = false; // ห้ามบันทึกทับก่อนคืนค่าเสร็จ
 
   function saveDraft(){
@@ -1256,6 +1319,7 @@
         if (tab==='labels') { renderLabelSheet(); refreshStock(); }
         if (tab==='stock') refreshStock();
         if (tab==='report') renderReport();
+        if (tab==='history') loadHistory();
         if (tab==='customers') renderCustomerDir();
         history.replaceState(null, '', '#' + tab); // จำหน้าไว้ตอนรีเฟรช
       });
@@ -1280,6 +1344,12 @@
     });
 
     bindStock();
+
+    // ประวัติ
+    ['histFrom','histTo'].forEach(id=> $(id).addEventListener('change', loadHistory));
+    $('histSearch').addEventListener('input', renderHistory);
+    $('histTrip').addEventListener('change', renderHistory);
+    $('histBody').addEventListener('click', handleHistoryClick);
 
     // customer search
     $('custSearch').addEventListener('input', handleCustSearch);
@@ -1393,6 +1463,9 @@
     $('entryDate').value = t;
     $('labelDate').value = t;
     $('reportDate').value = t;
+    $('histTo').value = t;
+    const monthAgo = new Date(Date.now() - 30*86400000);
+    $('histFrom').value = `${monthAgo.getFullYear()}-${String(monthAgo.getMonth()+1).padStart(2,'0')}-${String(monthAgo.getDate()).padStart(2,'0')}`;
     const savedTab = location.hash.slice(1); // อ่านก่อนมีการเปลี่ยนหน้า
     bindEvents();
     window.addEventListener('pagehide', saveDraft);
@@ -1401,6 +1474,8 @@
     if (savedTab) openTab(savedTab);
     initSupabase();
     await enterApp();
+    // โหลดประวัติหลังล็อกอินและคืนค่าตัวกรองแล้ว
+    if (document.querySelector('.nav-btn.active').dataset.tab === 'history') loadHistory();
     // หน้าที่ไม่มีสิทธิ์เห็น (ตั้งค่า) ให้กลับไปหน้าบันทึก
     if (document.querySelector('.nav-btn.active').hidden && !document.querySelector('main.wrap').hidden) openTab('entry');
     // โหลดรายชื่อลูกค้าใหม่ทุก 1 นาที (ไม่แตะฟอร์มที่กำลังกรอก)

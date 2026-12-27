@@ -219,3 +219,7 @@ input,select,textarea,.btn{border-radius:10px}
   .rtable .trip-row{padding:6px 10px}
 }
 @media print{ .trip-row td{background:#eee!important;color:#000} }
+
+/* หน้าประวัติ */
+.dense .date{width:100px}
+@media (max-width:760px){ .dense .date{width:78px;font-size:11px;white-space:nowrap} .dense td.date{padding-left:3px;padding-right:3px} .nav-btn{font-size:11px} }

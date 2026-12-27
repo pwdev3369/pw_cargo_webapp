@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./styles.css?v=20261226a" />
+  <link rel="stylesheet" href="./styles.css?v=20261227a" />
 </head>
 <body>
   <header class="topbar no-print">
@@ -34,6 +34,7 @@
       <button class="nav-btn" data-tab="stock"><span class="long">ของในโกดัง</span><span class="short">โกดัง</span></button>
       <button class="nav-btn" data-tab="labels"><span class="long">พิมพ์ใบปะหน้า A4</span><span class="short">ใบปะหน้า</span></button>
       <button class="nav-btn" data-tab="report"><span class="long">รายงานส่งมอบ</span><span class="short">รายงาน</span></button>
+      <button class="nav-btn" data-tab="history"><span class="long">ประวัติส่งแล้ว</span><span class="short">ประวัติ</span></button>
       <button class="nav-btn" data-tab="customers"><span class="long">ลูกค้า</span><span class="short">ลูกค้า</span></button>
       <button class="nav-btn" data-tab="settings" hidden><span class="long">ตั้งค่า / นำเข้า</span><span class="short">ตั้งค่า</span></button>
     </nav>
@@ -399,6 +400,30 @@
       </div>
     </section>
 
+    <!-- HISTORY -->
+    <section class="panel" id="panel-history">
+      <div class="page-head">
+        <div>
+          <h1 class="page-title">ประวัติส่งแล้ว</h1>
+          <p class="page-desc">รายการที่สถานะ "ส่งแล้ว" เลือกตามวันที่ส่ง ล่าสุดอยู่บน</p>
+        </div>
+      </div>
+      <div class="toolbar">
+        <div class="field"><label for="histFrom">ตั้งแต่วันที่</label><input type="date" id="histFrom" /></div>
+        <div class="field"><label for="histTo">ถึงวันที่</label><input type="date" id="histTo" /></div>
+        <div class="field grow"><label for="histSearch">ค้นหา</label><input type="text" id="histSearch" placeholder="รหัส, ชื่อ, ID กล่อง, ขนส่ง..." /></div>
+        <div class="field"><label for="histTrip">คัน/เที่ยว</label><select id="histTrip"></select></div>
+      </div>
+      <table class="dense">
+        <thead><tr>
+          <th class="date">วันที่ส่ง</th><th class="code">รหัส</th><th>ลูกค้า</th><th class="wide">ID กล่อง</th>
+          <th class="wide">ขนส่ง</th><th class="wide">รถ / รอบ</th><th class="n">ชิ้น</th><th class="act">สั่งงาน</th>
+        </tr></thead>
+        <tbody id="histBody"></tbody>
+      </table>
+      <p class="stock-total" id="histTotal" role="status"></p>
+    </section>
+
     <!-- CUSTOMERS -->
     <section class="panel" id="panel-customers">
       <div class="page-head">
@@ -600,7 +625,7 @@
   <div id="toast" role="status" aria-live="polite"></div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="./config.js?v=20261226a"></script>
-  <script src="./app.js?v=20261226a"></script>
+  <script src="./config.js?v=20261227a"></script>
+  <script src="./app.js?v=20261227a"></script>
 </body>
 </html>
