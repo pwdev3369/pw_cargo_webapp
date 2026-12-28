@@ -252,3 +252,12 @@ input,select,textarea,.btn{border-radius:10px}
   #panel-stock .dense .act{width:74px}
   #panel-stock .dense td.act .btn{display:block;width:100%;margin:3px 0}
 }
+
+/* เลือกรหัสที่จะแปะ */
+.pick-head{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px}
+.pick-head strong{margin-right:auto}
+.pick-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:6px;max-height:260px;overflow:auto;margin-top:8px}
+.pick-list label{display:flex;gap:8px;align-items:center;min-height:44px;margin:0;padding:4px 10px;border:1px solid var(--line);border-radius:10px;color:var(--text);cursor:pointer}
+.pick-list label:has(:checked){border-color:var(--red);background:#45121b}
+.pick-list input{width:18px;height:18px;min-height:0;flex:none;accent-color:var(--red)}
+.pick-list b{display:block;font-size:14px} .pick-list small{display:block;font-size:12px;color:var(--muted);overflow-wrap:anywhere}

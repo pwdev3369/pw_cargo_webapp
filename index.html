@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./styles.css?v=20261228f" />
+  <link rel="stylesheet" href="./styles.css?v=20261228g" />
 </head>
 <body>
   <header class="topbar no-print">
@@ -17,7 +17,7 @@
         <div class="brand-mark">PW</div>
         <div>
           <p class="brand-name">PW Cargo</p>
-          <p class="brand-sub">คัดแยกของ · พิมพ์ใบปะหน้า · รายงานส่งมอบ</p>
+          <p class="brand-sub">คัดแยกของ · พิมพ์ใบแปะหน้า · รายงานส่งมอบ</p>
         </div>
       </div>
       <div class="topbar-right">
@@ -32,7 +32,7 @@
     <nav class="nav" aria-label="เมนูหลัก">
       <button class="nav-btn active" data-tab="entry"><span class="long">บันทึกรายการ</span><span class="short">บันทึก</span></button>
       <button class="nav-btn" data-tab="stock"><span class="long">ของในโกดัง</span><span class="short">โกดัง</span></button>
-      <button class="nav-btn" data-tab="labels"><span class="long">พิมพ์ใบปะหน้า A4</span><span class="short">ใบปะหน้า</span></button>
+      <button class="nav-btn" data-tab="labels"><span class="long">ใบแปะหน้า</span><span class="short">ใบแปะหน้า</span></button>
       <button class="nav-btn" data-tab="report"><span class="long">รายงานส่งมอบ</span><span class="short">รายงาน</span></button>
       <button class="nav-btn" data-tab="history"><span class="long">ประวัติส่งแล้ว</span><span class="short">ประวัติ</span></button>
       <button class="nav-btn" data-tab="customers" hidden><span class="long">ลูกค้า</span><span class="short">ลูกค้า</span></button>
@@ -262,8 +262,8 @@
     <section class="panel" id="panel-labels">
       <div class="page-head no-print">
         <div>
-          <h1 class="page-title">พิมพ์ใบปะหน้า A4</h1>
-          <p class="page-desc">เลือกวันที่และกลุ่ม แล้วพิมพ์ใบปะหน้า 2 คอลัมน์บนกระดาษ A4 (ไม่แสดงรายการที่ส่งแล้ว)</p>
+          <h1 class="page-title">ใบแปะหน้า</h1>
+          <p class="page-desc">เลือกวันที่และกลุ่ม แล้วพิมพ์ใบแปะหน้า 2 คอลัมน์บนกระดาษ A4 (ไม่แสดงรายการที่ส่งแล้ว)</p>
         </div>
         <div class="btn-row">
           <button class="btn btn-primary" type="button" id="btnPrintLabels">พิมพ์ A4</button>
@@ -312,8 +312,20 @@
         </div>
       </div>
 
+      <div class="card no-print" style="margin-bottom:14px">
+        <div class="card-b">
+          <div class="pick-head">
+            <strong>เลือกรหัสที่จะแปะ</strong>
+            <button type="button" class="btn btn-sm" id="btnLabelAll">เลือกทั้งหมด</button>
+            <button type="button" class="btn btn-sm" id="btnLabelNone">ไม่เลือกเลย</button>
+          </div>
+          <input type="text" id="labelFind" placeholder="ค้นหารหัสหรือชื่อ..." aria-label="ค้นหารหัสหรือชื่อ" />
+          <div class="pick-list" id="labelPick"></div>
+        </div>
+      </div>
+
       <div class="label-sheet">
-        <div class="small muted no-print" style="margin-bottom:8px">ตัวอย่างใบปะหน้า (ขนาดจริงตอนพิมพ์ A4)</div>
+        <div class="small muted no-print" style="margin-bottom:8px">ตัวอย่างใบแปะหน้า (ขนาดจริงตอนพิมพ์ A4)</div>
         <div id="labelGrid" class="a4-grid"></div>
       </div>
     </section>
@@ -490,14 +502,14 @@
             <p class="hint mt-12">ค่าที่บันทึกจะเก็บไว้ในเบราว์เซอร์เครื่องนี้ (localStorage) สำหรับใช้งานจริงควรใส่ค่าถาวรในไฟล์ <code>config.js</code> แล้วอัปขึ้น GitHub</p>
             <div class="sep"></div>
             <div class="field">
-              <label for="setSenderName">ชื่อผู้ส่ง (หัวใบปะหน้า)</label>
+              <label for="setSenderName">ชื่อผู้ส่ง (หัวใบแปะหน้า)</label>
               <input type="text" id="setSenderName" placeholder="เช่น ผู้ส่ง PW Cargo" />
             </div>
             <div class="field">
               <label for="setSenderPhone">เบอร์ผู้ส่ง</label>
               <input type="text" id="setSenderPhone" placeholder="เช่น 099-5496396" />
             </div>
-            <button class="btn" type="button" id="btnSaveSettings">บันทึกหัวใบปะหน้า</button>
+            <button class="btn" type="button" id="btnSaveSettings">บันทึกหัวใบแปะหน้า</button>
           </div>
         </div>
 
@@ -616,7 +628,7 @@
   <div id="toast" role="status" aria-live="polite"></div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="./config.js?v=20261228f"></script>
-  <script src="./app.js?v=20261228f"></script>
+  <script src="./config.js?v=20261228g"></script>
+  <script src="./app.js?v=20261228g"></script>
 </body>
 </html>

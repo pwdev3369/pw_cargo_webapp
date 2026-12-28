@@ -21,6 +21,7 @@
     mode: 'local', // 'supabase' | 'local'
     hasShipColumn: false,
     history: [],
+    labelSkip: new Set(), // id ที่ติ๊กออก (รายการใหม่จึงถูกเลือกไว้ก่อน)
     stockStatus: 'ALL',
     stockSort: { key: 'delivery_date', dir: 1 },
     stockSel: new Set(),
@@ -459,10 +460,24 @@
     });
   }
 
+  function renderLabelPick(all){
+    const q = ($('labelFind').value||'').trim().toLowerCase();
+    const shown = all.filter(d=>!q || `${d.code} ${d.name}`.toLowerCase().includes(q));
+    $('labelPick').innerHTML = shown.map(d=>`<label><input type="checkbox" data-label-id="${esc(d.id)}" ${state.labelSkip.has(d.id)?'':'checked'}>
+      <span><b>${esc(d.code||'-')}</b><small>${esc([d.name, d.box_id, `${d.qty||1} ชิ้น`].filter(Boolean).join(' · '))}</small></span></label>`).join('')
+      || '<span class="muted small">ไม่มีรายการ</span>';
+  }
+  function setLabelPick(on){
+    getLabelItems().forEach(d=> on ? state.labelSkip.delete(d.id) : state.labelSkip.add(d.id));
+    renderLabelSheet();
+  }
   function renderLabelSheet(){
-    const items = getLabelItems();
-    $('labelSummary').textContent = `พบ ${items.length} รายการ (ตามตัวกรอง)`;
+    const all = getLabelItems();
+    renderLabelPick(all);
+    const items = all.filter(d=>!state.labelSkip.has(d.id));
+    $('labelSummary').textContent = `เลือก ${items.length} จาก ${all.length} รายการ`;
     const grid = $('labelGrid');
+    if (all.length && !items.length){ grid.innerHTML = '<div class="empty" style="grid-column:1/-1">ยังไม่ได้เลือกรหัส ติ๊กรหัสที่ต้องการแปะด้านบน</div>'; return; }
     if (!items.length){ grid.innerHTML = '<div class="empty" style="grid-column:1/-1">ไม่มีรายการตามตัวกรอง</div>'; return; }
     const repeat = $('labelRepeatQty').checked;
     const cards = [];
@@ -1299,7 +1314,7 @@
     state.settings.sender_phone = $('setSenderPhone').value.trim();
     try{
       await saveSettingsToDb();
-      toast('บันทึกหัวใบปะหน้าแล้ว');
+      toast('บันทึกหัวใบแปะหน้าแล้ว');
       renderLabelSheet();
     }catch(err){
       toast('บันทึกตั้งค่าไม่สำเร็จ: '+(err.message||err));
@@ -1353,7 +1368,7 @@
     const values = {};
     DRAFT_IDS.forEach(id=>{ const el = $(id); values[id] = el.type === 'checkbox' ? el.checked : el.value; });
     try{
-      sessionStorage.setItem(SS_DRAFT, JSON.stringify({ values, editing: state.editingDeliveryId, entryGroup: state.entryGroup, labelGroup: state.labelGroup }));
+      sessionStorage.setItem(SS_DRAFT, JSON.stringify({ values, editing: state.editingDeliveryId, entryGroup: state.entryGroup, labelGroup: state.labelGroup, labelSkip: [...state.labelSkip] }));
     }catch(e){}
   }
   function restoreDraft(){
@@ -1376,6 +1391,7 @@
       $('btnCancelEdit').style.display = 'inline-flex';
       $('saveHint').textContent = `กำลังแก้ไขรายการ ${$('fCode').value}`;
     }
+    state.labelSkip = new Set(d.labelSkip || []);
     document.querySelector(`#entryGroupChips [data-group="${d.entryGroup}"]`)?.click();
     document.querySelector(`#labelGroupChips [data-group="${d.labelGroup}"]`)?.click();
     renderEntryList(); renderLabelSheet(); renderReport(); renderStock(); renderCustomerDir();
@@ -1456,6 +1472,18 @@
     });
     ['labelDate','labelTrip','labelRound','labelCarrier','labelRepeatQty','labelShowShipped'].forEach(id=> $(id).addEventListener('change', renderLabelSheet));
     $('btnPrintLabels').addEventListener('click', printLabels);
+    $('btnLabelAll').addEventListener('click', ()=>setLabelPick(true));
+    $('btnLabelNone').addEventListener('click', ()=>setLabelPick(false));
+    $('labelFind').addEventListener('input', ()=>renderLabelPick(getLabelItems()));
+    $('labelPick').addEventListener('change', (e)=>{
+      const id = e.target.dataset.labelId;
+      if (!id) return;
+      if (e.target.checked) state.labelSkip.delete(id); else state.labelSkip.add(id);
+      const top = $('labelPick').scrollTop;
+      renderLabelSheet();
+      $('labelPick').scrollTop = top;
+      $('labelPick').querySelector(`[data-label-id="${CSS.escape(id)}"]`)?.focus({preventScroll:true});
+    });
 
     // report
     ['reportDate','reportGroup','reportTrip','reportRound','reportStatus'].forEach(id=> $(id).addEventListener('change', renderReport));
