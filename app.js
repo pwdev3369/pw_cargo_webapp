@@ -896,6 +896,8 @@
     const btn = $('btnSaveDelivery');
     btn.disabled = true;
     try{
+      // ช่องสถานะ/รหัสสินค้าถูกซ่อน: รายการเดิมคงค่าปัจจุบันไว้ รายการใหม่เริ่มที่ของอยู่โกดัง
+      const current = state.deliveries.find(d=>d.id===state.editingDeliveryId);
       const base = {
         delivery_date: $('entryDate').value || todayISO(),
         customer_group: $('fGroup').value,
@@ -907,10 +909,10 @@
         carrier_group: $('fCarrierGroup').value || carrierGroupOf($('fCarrier').value),
         qty: Math.max(1, Number($('fQty').value)||1),
         note: $('fNote').value.trim(),
-        status: $('fStatus').value,
+        status: current?.status || 'ของอยู่โกดัง',
         trip: $('fTrip').value,
         round: $('fRound').value,
-        product_code: $('fProductCode').value.trim(),
+        product_code: current?.product_code || '',
         created_by: '',
       };
       if (!base.code || !base.name || !base.address) { toast('กรอกรหัสลูกค้า ชื่อ และที่อยู่ให้ครบ'); return; }
