@@ -529,27 +529,58 @@
 
     const body = $('reportBody');
     if (!items.length){
-      body.innerHTML = '<tr><td colspan="8" class="muted" style="text-align:center;padding:18px">ไม่มีข้อมูลตามเงื่อนไขที่เลือก</td></tr>';
+      body.innerHTML = '<tr><td colspan="6" class="muted" style="text-align:center;padding:18px">ไม่มีข้อมูลตามเงื่อนไขที่เลือก</td></tr>';
       return;
     }
-    const groups = tripSummary(items);
-    body.innerHTML = items.map((d,i)=>{
-      const k = tripTitle(d), g = groups.get(k);
-      const head = i === 0 || tripTitle(items[i-1]) !== k ? `<tr class="trip-row"><td colspan="8">${esc(k)} : ${g.n} รายการ ${g.qty} ชิ้น</td></tr>` : '';
-      const contact = `${esc(d.name||'-')}${d.phone?`<div class="muted small">${esc(d.phone)}</div>`:''}`;
-      const addr = `${esc(d.address||'-')}${d.carrier?`<div class="muted small">ขนส่ง: ${esc(d.carrier)}</div>`:''}${d.trip?`<div class="muted small">คัน/เที่ยว: ${esc(d.trip)}</div>`:''}${d.round?`<div class="muted small">รอบรถ: ${esc(d.round)}</div>`:''}`;
-      const stClass = d.status==='ส่งแล้ว'?'st-done':(d.status==='กำลังส่ง'?'st-ship':'st-wait');
-      return head + `<tr>
-        <td class="num">${i+1}</td>
-        <td data-label="รหัส" class="mono">${esc(d.code||'-')}</td>
-        <td data-label="กล่อง" class="mono">${esc(d.box_id||'-')}</td>
-        <td data-label="ลูกค้า">${contact}</td>
-        <td data-label="ที่อยู่">${addr}</td>
-        <td data-label="จำนวน" class="num">${esc(String(d.qty||1))}</td>
-        <td class="num"><span class="badge ${stClass}">${esc(d.status)}</span></td>
-        <td data-label="หมายเหตุ">${esc(d.note||'')}</td>
-      </tr>`;
-    }).join('');
+    body.innerHTML = reportRows(items).map(r=> r.group
+      ? `<tr class="trip-row"><td colspan="6">${esc(r.group)}</td></tr>`
+      : `<tr>
+        <td data-label="รหัส" class="rcode">${esc(r.cells[0])}</td>
+        <td data-label="กล่อง">${esc(r.cells[1])}</td>
+        <td data-label="โทร">${esc(r.cells[2])}</td>
+        <td data-label="ที่อยู่" class="raddr">${esc(r.cells[3])}</td>
+        <td data-label="จำนวน">${esc(r.cells[4])}</td>
+        <td data-label="หมายเหตุ">${esc(r.cells[5])}</td>
+      </tr>`).join('');
+  }
+  // แถวของรายงาน ใช้ร่วมกันทั้งหน้าจอ พิมพ์ และ Google Sheets (แสดงหัวคัน/รอบเมื่อมีการระบุคันแล้วเท่านั้น)
+  function reportRows(items){
+    const groups = items.some(d=>d.trip) ? tripSummary(items) : null;
+    const rows = [];
+    items.forEach((d,i)=>{
+      const k = tripTitle(d);
+      if (groups && (i === 0 || tripTitle(items[i-1]) !== k)){ const g = groups.get(k); rows.push({ group:`${k} : ${g.n} รายการ ${g.qty} ชิ้น` }); }
+      rows.push({ cells: [
+        d.code || '-', d.box_id || '-',
+        `${d.name||'-'}${d.phone?` (${d.phone})`:''}`,
+        `${d.address||'-'}${d.carrier?` (${d.carrier})`:''}`,
+        `${d.qty||1}ชิ้น`, d.note || '',
+      ]});
+    });
+    return rows;
+  }
+  // คัดลอกเป็นตารางแล้วเปิดชีทใหม่ให้วาง
+  async function reportToSheet(){
+    const items = getReportItems();
+    if (!items.length){ toast('ไม่มีรายการให้สร้างชีท'); return; }
+    const title = $('reportTitle').textContent;
+    const head = ['รหัสลูกค้า','ID กล่อง','โทร','ที่อยู่ (ขนส่ง)','จำนวน','หมายเหตุ'];
+    const rows = reportRows(items);
+    const safe = (v)=> String(v).replace(/[\t\r\n]+/g,' ').replace(/^(?=[=+])/, "'"); // กันข้อมูลกลายเป็นสูตร
+    const td = (v, extra='')=> `<td ${extra} style="border:1px solid #000;text-align:center;vertical-align:middle">${esc(safe(v))}</td>`;
+    const html = `<table style="border-collapse:collapse"><colgroup><col width="110"><col width="100"><col width="190"><col width="380"><col width="70"><col width="140"></colgroup>`
+      + `<tr>${td(title,'colspan="6"')}</tr><tr>${head.map(h=>td(h)).join('')}</tr>`
+      + rows.map(r=> r.group ? `<tr>${td(r.group,'colspan="6"')}</tr>` : `<tr>${r.cells.map(c=>td(c)).join('')}</tr>`).join('') + '</table>';
+    const text = [title, head.join('\t'), ...rows.map(r=> r.group ? safe(r.group) : r.cells.map(safe).join('\t'))].join('\n');
+    try{
+      if (window.ClipboardItem && navigator.clipboard.write){
+        await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([html],{type:'text/html'}), 'text/plain': new Blob([text],{type:'text/plain'}) })]);
+      } else {
+        await navigator.clipboard.writeText(text);
+      }
+    }catch(e){ toast('คัดลอกไม่สำเร็จ ลองกดปุ่มอีกครั้ง', 4000); return; }
+    $('sheetHint').hidden = false;
+    window.open('https://sheets.new', '_blank', 'noopener');
   }
 
   function renderCustomerDir(){
@@ -1385,6 +1416,7 @@
     ['reportDate','reportGroup','reportTrip','reportRound','reportStatus'].forEach(id=> $(id).addEventListener('change', renderReport));
     $('btnPrintReport').addEventListener('click', printReport);
     $('btnCopyReport').addEventListener('click', copyReport);
+    $('btnSheetReport').addEventListener('click', reportToSheet);
 
     // customers
     $('btnAddCustomer').addEventListener('click', ()=>openCustomerModal(null));

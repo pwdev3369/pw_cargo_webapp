@@ -223,3 +223,24 @@ input,select,textarea,.btn{border-radius:10px}
 /* หน้าประวัติ */
 .dense .date{width:100px}
 @media (max-width:760px){ .dense .date{width:78px;font-size:11px;white-space:nowrap} .dense td.date{padding-left:3px;padding-right:3px} .nav-btn{font-size:11px} }
+
+/* รายงาน: ตารางกระชับ จัดกลาง ตามแบบฟอร์มที่ใช้ */
+.report-table{table-layout:fixed;font-size:13px}
+.report-table th,.report-table td{border:1px solid var(--line);text-align:center;vertical-align:middle;padding:5px 6px;overflow-wrap:anywhere}
+.report-table .report-title-row th{font-size:16px}
+.report-table .rcode{font-weight:700}
+@media (max-width:760px){
+  .report-table,.report-table thead{display:block} .report-table colgroup{display:none}
+  .report-table thead{display:block!important} .report-table thead tr{display:none} .report-table thead tr.report-title-row{display:block;border:0;padding:0}
+  .report-table .report-title-row th{display:block;border:0;position:static;background:none;font-size:14px}
+  .report-table td{border:0;text-align:left;padding:1px 0}
+}
+@media print{
+  .report-table{display:table!important;width:100%;font-size:9pt;line-height:1.35}
+  .report-table colgroup{display:table-column-group!important}
+  .report-table thead{display:table-header-group!important}
+  .report-table thead tr,.report-table thead tr.report-title-row{display:table-row!important;padding:0}
+  .report-table th,.report-table td,.report-table .report-title-row th{display:table-cell!important;position:static;background:#fff!important;color:#000;border:1px solid #000!important;text-align:center!important;vertical-align:middle;padding:3px 4px!important}
+  .report-table .report-title-row th{font-size:12pt}
+  .report-table .trip-row td{background:#eee!important}
+}

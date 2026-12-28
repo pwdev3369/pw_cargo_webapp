@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./styles.css?v=20261227a" />
+  <link rel="stylesheet" href="./styles.css?v=20261228a" />
 </head>
 <body>
   <header class="topbar no-print">
@@ -327,6 +327,7 @@
         </div>
         <div class="btn-row">
           <button class="btn" type="button" id="btnCopyReport">คัดลอกข้อความ</button>
+          <button class="btn" type="button" id="btnSheetReport">สร้างชีท Google Sheets</button>
           <button class="btn btn-primary" type="button" id="btnPrintReport">พิมพ์รายงาน</button>
         </div>
       </div>
@@ -369,6 +370,8 @@
         </div>
       </div>
 
+      <p class="notice no-print" id="sheetHint" role="status" hidden>คัดลอกตารางแล้ว ในชีทใหม่ให้กดที่ช่อง A1 แล้ววาง (Ctrl+V หรือกดค้างแล้วเลือก "วาง") · <a href="https://sheets.new" target="_blank" rel="noopener">เปิดชีทใหม่</a></p>
+
       <div class="stats no-print" id="reportStats">
         <div class="stat"><div class="stat-label">รายการ</div><div class="stat-val" id="stCount">0</div></div>
         <div class="stat"><div class="stat-label">จำนวนชิ้นรวม</div><div class="stat-val" id="stQty">0</div></div>
@@ -377,26 +380,14 @@
       </div>
 
       <div class="report-sheet" id="reportArea">
-        <div class="report-title" id="reportTitle">Report Delivery ประจำวันที่ -</div>
-        <div style="overflow:auto">
-          <table class="rtable">
-            <thead>
-              <tr>
-                <th style="width:40px">#</th>
-                <th style="width:110px">รหัสลูกค้า</th>
-                <th style="width:110px">ID กล่อง</th>
-                <th style="width:150px">ลูกค้า / โทร</th>
-                <th>ที่อยู่ (ขนส่ง)</th>
-                <th style="width:60px">จำนวน</th>
-                <th style="width:110px">สถานะ</th>
-                <th style="width:120px">หมายเหตุ</th>
-              </tr>
-            </thead>
-            <tbody id="reportBody">
-              <tr><td colspan="8" class="muted" style="text-align:center;padding:18px">ไม่มีข้อมูลตามเงื่อนไขที่เลือก</td></tr>
-            </tbody>
-          </table>
-        </div>
+        <table class="rtable report-table">
+          <colgroup><col style="width:13%"><col style="width:12%"><col style="width:20%"><col><col style="width:8%"><col style="width:14%"></colgroup>
+          <thead>
+            <tr class="report-title-row"><th colspan="6" id="reportTitle">Report Delivery ประจำวันที่ -</th></tr>
+            <tr><th>รหัสลูกค้า</th><th>ID กล่อง</th><th>โทร</th><th>ที่อยู่ (ขนส่ง)</th><th>จำนวน</th><th>หมายเหตุ</th></tr>
+          </thead>
+          <tbody id="reportBody"></tbody>
+        </table>
       </div>
     </section>
 
@@ -625,7 +616,7 @@
   <div id="toast" role="status" aria-live="polite"></div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="./config.js?v=20261227a"></script>
-  <script src="./app.js?v=20261227a"></script>
+  <script src="./config.js?v=20261228a"></script>
+  <script src="./app.js?v=20261228a"></script>
 </body>
 </html>
