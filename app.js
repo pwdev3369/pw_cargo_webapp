@@ -444,27 +444,29 @@
   }
 
   function getLabelItems(){
-    const date = $('labelDate').value || todayISO();
+    const from = $('labelDate').value || todayISO();
+    const to = $('labelDateTo').value || from;
+    const [start, end] = from <= to ? [from, to] : [to, from];
     const group = state.labelGroup;
     const trip = $('labelTrip').value || 'ALL';
     const round = $('labelRound').value || 'ALL';
     const carrier = $('labelCarrier').value || 'ALL';
     return state.deliveries.filter(d=>{
-      if (d.delivery_date !== date) return false;
+      if (d.delivery_date < start || d.delivery_date > end) return false;
       if (!$('labelShowShipped').checked && d.status === 'ส่งแล้ว') return false; // ส่งออกแล้วซ่อนไว้ เว้นแต่ติ๊กให้แสดง
       if (group !== 'ALL' && d.customer_group !== group) return false;
       if (trip !== 'ALL' && d.trip !== trip) return false;
       if (round !== 'ALL' && d.round !== round) return false;
       if (carrier !== 'ALL' && d.carrier !== carrier) return false;
       return true;
-    });
+    }).sort((a,b)=> a.delivery_date.localeCompare(b.delivery_date));
   }
 
   function renderLabelPick(all){
     const q = ($('labelFind').value||'').trim().toLowerCase();
     const shown = all.filter(d=>!q || `${d.code} ${d.name}`.toLowerCase().includes(q));
     $('labelPick').innerHTML = shown.map(d=>`<label><input type="checkbox" data-label-id="${esc(d.id)}" ${state.labelSkip.has(d.id)?'':'checked'}>
-      <span><b>${esc(d.code||'-')}</b><small>${esc([d.name, d.box_id, `${d.qty||1} ชิ้น`].filter(Boolean).join(' · '))}</small></span></label>`).join('')
+      <span><b>${esc(d.code||'-')}</b><small>${esc([fmtThaiDate(d.delivery_date), d.name, d.box_id, `${d.qty||1} ชิ้น`].filter(Boolean).join(' · '))}</small></span></label>`).join('')
       || '<span class="muted small">ไม่มีรายการ</span>';
   }
   function setLabelPick(on){
@@ -1359,7 +1361,7 @@
   // ใช้ sessionStorage: อยู่เฉพาะแท็บนี้ ปิดแท็บแล้วหาย
   const SS_DRAFT = 'pw_draft';
   const DRAFT_IDS = ['custSearch','fCode','fGroup','fName','fPhone','fAddress','fCarrier','fCarrierGroup','fTrip','fRound','fBoxId','fQty','fProductCode','fStatus','fNote',
-    'entryDate','entryFilterText','labelDate','labelTrip','labelRound','labelCarrier','labelRepeatQty','labelShowShipped',
+    'entryDate','entryFilterText','labelDate','labelDateTo','labelTrip','labelRound','labelCarrier','labelRepeatQty','labelShowShipped',
     'reportDate','reportGroup','reportTrip','reportRound','reportStatus','custDirSearch','custDirGroup','stockSearch','stockGroup','stockCarrier','stockTrip','stockRound','histFrom','histTo','histSearch','histTrip'];
   let draftReady = false; // ห้ามบันทึกทับก่อนคืนค่าเสร็จ
 
@@ -1470,7 +1472,7 @@
         renderLabelSheet();
       });
     });
-    ['labelDate','labelTrip','labelRound','labelCarrier','labelRepeatQty','labelShowShipped'].forEach(id=> $(id).addEventListener('change', renderLabelSheet));
+    ['labelDate','labelDateTo','labelTrip','labelRound','labelCarrier','labelRepeatQty','labelShowShipped'].forEach(id=> $(id).addEventListener('change', renderLabelSheet));
     $('btnPrintLabels').addEventListener('click', printLabels);
     $('btnLabelAll').addEventListener('click', ()=>setLabelPick(true));
     $('btnLabelNone').addEventListener('click', ()=>setLabelPick(false));
@@ -1567,6 +1569,7 @@
     const t = todayISO();
     $('entryDate').value = t;
     $('labelDate').value = t;
+    $('labelDateTo').value = t;
     $('reportDate').value = t;
     $('histTo').value = t;
     const monthAgo = new Date(Date.now() - 30*86400000);
