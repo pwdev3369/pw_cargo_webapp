@@ -937,8 +937,8 @@
         qty: Math.max(1, Number($('fQty').value)||1),
         note: $('fNote').value.trim(),
         status: current?.status || 'ของอยู่โกดัง',
-        trip: $('fTrip').value,
-        round: $('fRound').value,
+        trip: current?.trip || '',
+        round: current?.round || '',
         product_code: current?.product_code || '',
         created_by: '',
       };
