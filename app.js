@@ -1290,7 +1290,7 @@
     $('adminLogin').hidden = allowed;
     document.querySelector('main.wrap').hidden = !allowed;
     document.querySelector('.nav').hidden = !allowed;
-    document.querySelector('.nav-btn[data-tab="settings"]').hidden = !isAdmin;
+    ['settings','customers'].forEach(t=>{ document.querySelector(`.nav-btn[data-tab="${t}"]`).hidden = !isAdmin; });
     $('btnReload').hidden = !allowed;
     $('btnLogout').hidden = !(allowed && state.mode === 'supabase');
   }
@@ -1531,7 +1531,7 @@
     await enterApp();
     // โหลดประวัติหลังล็อกอินและคืนค่าตัวกรองแล้ว
     if (document.querySelector('.nav-btn.active').dataset.tab === 'history') loadHistory();
-    // หน้าที่ไม่มีสิทธิ์เห็น (ตั้งค่า) ให้กลับไปหน้าบันทึก
+    // หน้าที่ไม่มีสิทธิ์เห็น (ลูกค้า, ตั้งค่า) ให้กลับไปหน้าบันทึก
     if (document.querySelector('.nav-btn.active').hidden && !document.querySelector('main.wrap').hidden) openTab('entry');
     // โหลดรายชื่อลูกค้าใหม่ทุก 1 นาที (ไม่แตะฟอร์มที่กำลังกรอก)
     setInterval(async ()=>{
