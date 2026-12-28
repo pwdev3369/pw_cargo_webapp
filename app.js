@@ -11,6 +11,7 @@
   const LS_LOCAL = 'pw_local_db_v1';
 
   const DEFAULT_TRIPS = ['คัน 1 (พี่บอล)', 'คัน 2 (พี่เจมส์)'];
+  const PICKUP = 'ลูกค้ามารับ';
   const DEFAULT_ROUNDS = Array.isArray(CFG.DEFAULT_ROUNDS) && CFG.DEFAULT_ROUNDS.length
     ? CFG.DEFAULT_ROUNDS : ['รอบ 1', 'รอบ 2', 'รอบ 3'];
   const DEFAULT_CARRIERS = ['ขนส่งมะม่วง', 'ขนส่งก้าวเจริญ', 'ขนส่งหาดใหญ่เอ็กซ์เพรส', 'แฟลช', 'แกร๊ป', 'เข้ารับเอง'];
@@ -366,11 +367,11 @@
   function renderTrips(){
     const opts = '<option value="">- เลือก -</option>' + state.trips.map(t=>`<option value="${esc(t)}">${esc(t)}</option>`).join('');
     $('fTrip').innerHTML = opts;
-    const optsAll = '<option value="ALL">ทุกคัน/เที่ยว</option>' + state.trips.map(t=>`<option value="${esc(t)}">${esc(t)}</option>`).join('');
-    $('labelTrip').innerHTML = '<option value="ALL">ทุกคัน</option>' + state.trips.map(t=>`<option value="${esc(t)}">${esc(t)}</option>`).join('');
+    const optsAll = '<option value="ALL">ทุกคัน/เที่ยว</option>' + [...state.trips, PICKUP].map(t=>`<option value="${esc(t)}">${esc(t)}</option>`).join('');
+    $('labelTrip').innerHTML = '<option value="ALL">ทุกคัน</option>' + [...state.trips, PICKUP].map(t=>`<option value="${esc(t)}">${esc(t)}</option>`).join('');
     $('reportTrip').innerHTML = optsAll;
-    fillSelect('stockTrip', 'ทุกคัน', state.trips);
-    fillSelect('histTrip', 'ทุกคัน', state.trips);
+    fillSelect('stockTrip', 'ทุกคัน', [...state.trips, PICKUP]);
+    fillSelect('histTrip', 'ทุกคัน', [...state.trips, PICKUP]);
   }
 
   function renderRounds(){
@@ -501,7 +502,7 @@
   }
   // ของที่ออกแล้วนับตามวันส่งออก ของที่ยังอยู่โกดังนับตามวันบันทึก
   const reportDateOf = (d)=> d.status === 'ของอยู่โกดัง' ? d.delivery_date : (d.ship_date || d.delivery_date);
-  const tripTitle = (d)=> `${d.trip || 'ยังไม่ระบุคัน'} · ${d.round || 'ยังไม่ระบุรอบ'}`;
+  const tripTitle = (d)=> d.trip === PICKUP ? PICKUP : `${d.trip || 'ยังไม่ระบุคัน'} · ${d.round || 'ยังไม่ระบุรอบ'}`;
   function tripSummary(items){
     const map = new Map();
     items.forEach(d=>{ const k = tripTitle(d), v = map.get(k) || { n:0, qty:0 }; v.n++; v.qty += Number(d.qty)||0; map.set(k, v); });
@@ -721,16 +722,24 @@
     const items = state.deliveries.filter(d=>ids.includes(d.id));
     const same = (k, list)=> items.every(d=>d[k] === items[0][k]) && list.includes(items[0][k]) ? items[0][k] : '';
     const radios = (name, list, checked)=> list.map(v=>`<label><input type="radio" name="${name}" value="${esc(v)}" required ${v===checked?'checked':''}>${esc(v)}</label>`).join('');
-    $('sendTrips').innerHTML = radios('trip', state.trips, same('trip', state.trips));
+    const ways = [...state.trips, PICKUP];
+    $('sendTrips').innerHTML = radios('trip', ways, same('trip', ways));
     $('sendRounds').innerHTML = radios('round', state.rounds, same('round', state.rounds));
+    syncSendRound();
     $('sendCount').textContent = items.length === 1 ? `${items[0].code} ${items[0].name}` : `${items.length} รายการ`;
     $('sendModal').classList.add('show');
     $('sendTrips').querySelector('input')?.focus();
   }
+  // ลูกค้ามารับเองไม่ต้องเลือกรอบรถ
+  function syncSendRound(){
+    const pickup = new FormData($('sendForm')).get('trip') === PICKUP;
+    $('sendRoundSet').hidden = pickup;
+    $('sendRoundSet').disabled = pickup;
+  }
   const closeSendBox = ()=> $('sendModal').classList.remove('show');
   async function handleSend(e){
     e.preventDefault();
-    const f = new FormData(e.target), trip = f.get('trip'), round = f.get('round');
+    const f = new FormData(e.target), trip = f.get('trip'), round = f.get('round') || '';
     const ids = sendIds;
     const before = state.deliveries.filter(d=>ids.includes(d.id)).map(d=>({ id:d.id, status:d.status, trip:d.trip, round:d.round, ship_date:d.ship_date }));
     const btn = $('btnConfirmSend'); btn.disabled = true;
@@ -805,6 +814,7 @@
     $('btnBulkDone').addEventListener('click', ()=>markDone(pickedBy('กำลังส่ง')));
     $('btnBulkClear').addEventListener('click', ()=>{ state.stockSel.clear(); renderStock(); });
     $('sendForm').addEventListener('submit', handleSend);
+    $('sendForm').addEventListener('change', syncSendRound);
     $('btnCancelSend').addEventListener('click', closeSendBox);
     $('sendModal').addEventListener('click', (e)=>{ if (e.target === $('sendModal')) closeSendBox(); });
     $('sendModal').addEventListener('keydown', (e)=>{ if (e.key === 'Escape') closeSendBox(); });
