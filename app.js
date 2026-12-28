@@ -33,7 +33,7 @@
     rounds: [...DEFAULT_ROUNDS],
     settings: { sender_name: 'ผู้ส่ง PW Cargo', sender_phone: '099-5496396' },
     entryGroup: 'ALL',
-    labelGroup: 'PW',
+    labelGroup: 'ALL',
     editingDeliveryId: null,
     editingCustomerCode: null,
   };
@@ -445,15 +445,15 @@
   }
 
   function getLabelItems(){
-    const from = $('labelDate').value || todayISO();
-    const to = $('labelDateTo').value || from;
-    const [start, end] = from <= to ? [from, to] : [to, from];
+    // เว้นวันที่ว่าง = ไม่จำกัดวัน (เห็นของในโกดังทั้งหมด)
+    let start = $('labelDate').value, end = $('labelDateTo').value;
+    if (start && end && start > end) [start, end] = [end, start];
     const group = state.labelGroup;
     const trip = $('labelTrip').value || 'ALL';
     const round = $('labelRound').value || 'ALL';
     const carrier = $('labelCarrier').value || 'ALL';
     return state.deliveries.filter(d=>{
-      if (d.delivery_date < start || d.delivery_date > end) return false;
+      if ((start && d.delivery_date < start) || (end && d.delivery_date > end)) return false;
       if (!$('labelShowShipped').checked && d.status === 'ส่งแล้ว') return false; // ส่งออกแล้วซ่อนไว้ เว้นแต่ติ๊กให้แสดง
       if (group !== 'ALL' && d.customer_group !== group) return false;
       if (trip !== 'ALL' && d.trip !== trip) return false;
@@ -1369,7 +1369,7 @@
 
   // ---------- จำข้อความที่กรอกค้างและตัวกรองตอนรีเฟรช ----------
   // ใช้ sessionStorage: อยู่เฉพาะแท็บนี้ ปิดแท็บแล้วหาย
-  const SS_DRAFT = 'pw_draft';
+  const SS_DRAFT = 'pw_draft2';
   const DRAFT_IDS = ['custSearch','fCode','fGroup','fName','fPhone','fAddress','fCarrier','fCarrierGroup','fTrip','fRound','fBoxId','fQty','fProductCode','fStatus','fNote',
     'entryDate','entryFilterText','labelDate','labelDateTo','labelTrip','labelRound','labelCarrier','labelRepeatQty','labelShowShipped',
     'reportDate','reportGroup','reportTrip','reportRound','reportStatus','custDirSearch','custDirGroup','stockSearch','stockGroup','stockCarrier','stockTrip','stockRound','histFrom','histTo','histSearch','histTrip'];
@@ -1478,12 +1478,13 @@
       ch.addEventListener('click', ()=>{
         document.querySelectorAll('#labelGroupChips .chip').forEach(x=>x.classList.remove('active'));
         ch.classList.add('active');
-        state.labelGroup = ch.dataset.group || 'PW';
+        state.labelGroup = ch.dataset.group || 'ALL';
         renderLabelSheet();
       });
     });
     ['labelDate','labelDateTo','labelTrip','labelRound','labelCarrier','labelRepeatQty','labelShowShipped'].forEach(id=> $(id).addEventListener('change', renderLabelSheet));
     $('btnPrintLabels').addEventListener('click', printLabels);
+    $('btnLabelAllDates').addEventListener('click', ()=>{ $('labelDate').value = ''; $('labelDateTo').value = ''; renderLabelSheet(); saveDraft(); });
     $('btnLabelAll').addEventListener('click', ()=>setLabelPick(true));
     $('btnLabelNone').addEventListener('click', ()=>setLabelPick(false));
     $('labelFind').addEventListener('input', ()=>renderLabelPick(getLabelItems()));
@@ -1578,8 +1579,6 @@
   async function init(){
     const t = todayISO();
     $('entryDate').value = t;
-    $('labelDate').value = t;
-    $('labelDateTo').value = t;
     $('reportDate').value = t;
     $('histTo').value = t;
     const monthAgo = new Date(Date.now() - 30*86400000);

@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./styles.css?v=20261228j" />
+  <link rel="stylesheet" href="./styles.css?v=20261228k" />
 </head>
 <body>
   <header class="topbar no-print">
@@ -263,7 +263,7 @@
       <div class="page-head no-print">
         <div>
           <h1 class="page-title">ใบแปะหน้า</h1>
-          <p class="page-desc">เลือกช่วงวันที่และกลุ่ม แล้วพิมพ์ใบแปะหน้า 2 คอลัมน์บนกระดาษ A4 (ไม่แสดงรายการที่ส่งแล้ว)</p>
+          <p class="page-desc">แสดงของในโกดังทุกวัน (ใส่วันที่ถ้าต้องการกรอง) แล้วพิมพ์ใบแปะหน้า 2 คอลัมน์บนกระดาษ A4 (ไม่แสดงรายการที่ส่งแล้ว)</p>
         </div>
         <div class="btn-row">
           <button class="btn btn-primary" type="button" id="btnPrintLabels">พิมพ์ A4</button>
@@ -282,12 +282,16 @@
               <input type="date" id="labelDateTo" />
             </div>
             <div class="field">
+              <label>&nbsp;</label>
+              <button type="button" class="btn" id="btnLabelAllDates">ทุกวัน</button>
+            </div>
+            <div class="field">
               <label>กลุ่มลูกค้า</label>
               <div class="chips" id="labelGroupChips">
-                <button type="button" class="chip active" data-group="PW">PW</button>
+                <button type="button" class="chip" data-group="PW">PW</button>
                 <button type="button" class="chip" data-group="KD">KD</button>
                 <button type="button" class="chip" data-group="GN">GN</button>
-                <button type="button" class="chip" data-group="ALL">ทั้งหมด</button>
+                <button type="button" class="chip active" data-group="ALL">ทั้งหมด</button>
               </div>
             </div>
             <div class="field">
@@ -632,7 +636,7 @@
   <div id="toast" role="status" aria-live="polite"></div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="./config.js?v=20261228j"></script>
-  <script src="./app.js?v=20261228j"></script>
+  <script src="./config.js?v=20261228k"></script>
+  <script src="./app.js?v=20261228k"></script>
 </body>
 </html>
