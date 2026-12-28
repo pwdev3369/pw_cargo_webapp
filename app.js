@@ -559,13 +559,35 @@
     });
     return rows;
   }
-  // คัดลอกเป็นตารางแล้วเปิดชีทใหม่ให้วาง
+  // ส่งให้ Apps Script สร้างแท็บให้เลย (apps-script/report.gs)
+  async function sendReportToSheet(title, head, rows){
+    const btn = $('btnSheetReport'), hint = $('sheetHint');
+    const win = window.open('', '_blank'); // เปิดทันทีตอนกด กันเบราว์เซอร์บล็อก
+    if (win) win.opener = null;
+    btn.disabled = true; hint.hidden = false; hint.textContent = 'กำลังสร้างชีท…';
+    try{
+      const { data } = await state.sb.auth.getSession();
+      const res = await fetch(state.settings.sheet_report_url, {
+        method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ token: data.session?.access_token, date: $('reportDate').value || todayISO(), title, head, rows }),
+      });
+      const out = await res.json();
+      if (!/^https:\/\/docs\.google\.com\//.test(out.url || '')) throw new Error(out.error || 'สคริปต์ตอบกลับไม่ถูกต้อง');
+      hint.innerHTML = `สร้างแท็บ ${esc(out.name)} แล้ว · <a href="${esc(out.url)}" target="_blank" rel="noopener">เปิดดู</a>`;
+      if (win) win.location.href = out.url;
+    }catch(e){
+      win?.close();
+      hint.textContent = 'สร้างชีทไม่สำเร็จ: ' + (e.message||e);
+    }finally{ btn.disabled = false; }
+  }
+  // ยังไม่ได้ติดตั้งสคริปต์: คัดลอกเป็นตารางแล้วเปิดชีทใหม่ให้วาง
   async function reportToSheet(){
     const items = getReportItems();
     if (!items.length){ toast('ไม่มีรายการให้สร้างชีท'); return; }
     const title = $('reportTitle').textContent;
     const head = ['รหัสลูกค้า','ID กล่อง','โทร','ที่อยู่ (ขนส่ง)','จำนวน','หมายเหตุ'];
     const rows = reportRows(items);
+    if (state.settings.sheet_report_url && state.sb){ await sendReportToSheet(title, head, rows); return; }
     const safe = (v)=> String(v).replace(/[\t\r\n]+/g,' ').replace(/^(?=[=+])/, "'"); // กันข้อมูลกลายเป็นสูตร
     const td = (v, extra='')=> `<td ${extra} style="border:1px solid #000;text-align:center;vertical-align:middle">${esc(safe(v))}</td>`;
     const html = `<table style="border-collapse:collapse"><colgroup><col width="110"><col width="100"><col width="190"><col width="380"><col width="70"><col width="140"></colgroup>`
@@ -580,6 +602,7 @@
       }
     }catch(e){ toast('คัดลอกไม่สำเร็จ ลองกดปุ่มอีกครั้ง', 4000); return; }
     $('sheetHint').hidden = false;
+    $('sheetHint').innerHTML = 'คัดลอกตารางแล้ว ในชีทใหม่ให้กดที่ช่อง A1 แล้ววาง (Ctrl+V หรือกดค้างแล้วเลือก "วาง") · <a href="https://sheets.new" target="_blank" rel="noopener">เปิดชีทใหม่</a>';
     window.open('https://sheets.new', '_blank', 'noopener');
   }
 
