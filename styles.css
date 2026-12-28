@@ -244,3 +244,11 @@ input,select,textarea,.btn{border-radius:10px}
   .report-table .report-title-row th{font-size:12pt}
   .report-table .trip-row td{background:#eee!important}
 }
+
+/* หน้าโกดัง: ปุ่มส่งออก + แก้ไข */
+#panel-stock .dense .act{width:160px}
+#panel-stock .dense td.act .btn{width:auto;margin:2px;padding-left:10px;padding-right:10px}
+@media (max-width:760px){
+  #panel-stock .dense .act{width:74px}
+  #panel-stock .dense td.act .btn{display:block;width:100%;margin:3px 0}
+}

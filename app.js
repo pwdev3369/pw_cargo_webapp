@@ -678,7 +678,7 @@
         <td class="wide">${esc(trip||'-')}</td>
         <td class="wide">${esc(fmtThaiDate(d.delivery_date))}${days>0?`<small>ค้าง ${days} วัน</small>`:''}</td>
         <td class="n">${esc(String(d.qty||1))}</td>
-        <td class="act"><button type="button" class="btn btn-sm" data-ship="${esc(d.id)}">${d.status==='กำลังส่ง'?'ส่งแล้ว':'ส่งออก'}</button></td>
+        <td class="act"><button type="button" class="btn btn-sm" data-ship="${esc(d.id)}">${d.status==='กำลังส่ง'?'ส่งแล้ว':'ส่งออก'}</button><button type="button" class="btn btn-sm" data-edit="${esc(d.id)}">แก้ไข</button></td>
       </tr>`;
     }).join('') || '<tr><td colspan="9" class="empty">ไม่มีของค้างตามที่เลือก</td></tr>';
     $('stockTotal').textContent = `รวม ${items.length} รายการ · ${items.reduce((s,d)=>s+d.qty,0)} ชิ้น · ลูกค้า ${new Set(items.map(d=>d.code)).size} ราย`;
@@ -746,6 +746,15 @@
     }catch(err){ toast('อัปเดตไม่สำเร็จ: ' + (err.message||err)); }
   }
   function handleStockClick(e){
+    const edit = e.target.closest('[data-edit]');
+    if (edit){
+      const found = state.deliveries.find(d=>d.id===edit.dataset.edit);
+      if (!found) return;
+      returnToStock = { date: $('entryDate').value };
+      document.querySelector('.nav-btn[data-tab="entry"]').click();
+      startEdit(found);
+      return;
+    }
     const btn = e.target.closest('[data-ship]');
     if (!btn) return;
     const item = state.deliveries.find(d=>d.id===btn.dataset.ship);
@@ -897,6 +906,7 @@
     btn.disabled = true;
     try{
       // ช่องสถานะ/รหัสสินค้าถูกซ่อน: รายการเดิมคงค่าปัจจุบันไว้ รายการใหม่เริ่มที่ของอยู่โกดัง
+      if (!state.editingDeliveryId) returnToStock = null;
       const current = state.deliveries.find(d=>d.id===state.editingDeliveryId);
       const base = {
         delivery_date: $('entryDate').value || todayISO(),
@@ -944,6 +954,7 @@
       const keepDate = $('entryDate').value;
       clearDeliveryForm();
       $('entryDate').value = keepDate;
+      goBackToStock();
       renderAll();
     }catch(err){
       console.error(err);
@@ -953,6 +964,38 @@
     }
   }
 
+  let returnToStock = null; // ตั้งค่าเมื่อกดแก้ไขจากหน้าโกดัง บันทึก/ยกเลิกแล้วกลับไปที่เดิม
+  function startEdit(item){
+    const id = item.id;
+    state.editingDeliveryId = id;
+    $('editingId').value = id;
+    $('entryDate').value = item.delivery_date;
+    $('fCode').value = item.code;
+    $('fGroup').value = item.customer_group || groupOf(item.code);
+    $('fName').value = item.name;
+    $('fPhone').value = item.phone;
+    $('fAddress').value = item.address;
+    $('fCarrier').value = item.carrier;
+    $('fCarrierGroup').value = item.carrier_group || carrierGroupOf(item.carrier);
+    $('fTrip').value = item.trip || '';
+    $('fRound').value = item.round || '';
+    $('fBoxId').value = item.box_id || '';
+    $('fQty').value = item.qty || 1;
+    $('fProductCode').value = item.product_code || '';
+    $('fStatus').value = item.status || 'ของอยู่โกดัง';
+    $('fNote').value = item.note || '';
+    $('btnSaveDelivery').textContent = 'บันทึกการแก้ไข';
+    $('btnCancelEdit').style.display = 'inline-flex';
+    $('saveHint').textContent = `กำลังแก้ไขรายการ ${item.code}`;
+    window.scrollTo({top:0, behavior:'smooth'});
+  }
+  function goBackToStock(){
+    if (!returnToStock) return;
+    $('entryDate').value = returnToStock.date;
+    returnToStock = null;
+    renderEntryList();
+    document.querySelector('.nav-btn[data-tab="stock"]').click();
+  }
   async function handleEntryListClick(e){
     const btn = e.target.closest('[data-act]');
     if (!btn) return;
@@ -961,34 +1004,12 @@
     const item = state.deliveries.find(d=>d.id===id);
     if (!item) return;
     if (act === 'del'){
+      if (id === state.editingDeliveryId) returnToStock = null;
       if (!confirm(`ลบรายการ ${item.code} (${item.name}) ใช่ไหม?`)) return;
       try{ await deleteDelivery(id); renderAll(); toast('ลบรายการแล้ว'); }catch(err){ toast('ลบไม่สำเร็จ: '+err.message); }
       return;
     }
-    if (act === 'edit'){
-      state.editingDeliveryId = id;
-      $('editingId').value = id;
-      $('entryDate').value = item.delivery_date;
-      $('fCode').value = item.code;
-      $('fGroup').value = item.customer_group || groupOf(item.code);
-      $('fName').value = item.name;
-      $('fPhone').value = item.phone;
-      $('fAddress').value = item.address;
-      $('fCarrier').value = item.carrier;
-      $('fCarrierGroup').value = item.carrier_group || carrierGroupOf(item.carrier);
-      $('fTrip').value = item.trip || '';
-      $('fRound').value = item.round || '';
-      $('fBoxId').value = item.box_id || '';
-      $('fQty').value = item.qty || 1;
-      $('fProductCode').value = item.product_code || '';
-      $('fStatus').value = item.status || 'ของอยู่โกดัง';
-      $('fNote').value = item.note || '';
-      $('btnSaveDelivery').textContent = 'บันทึกการแก้ไข';
-      $('btnCancelEdit').style.display = 'inline-flex';
-      $('saveHint').textContent = `กำลังแก้ไขรายการ ${item.code}`;
-      window.scrollTo({top:0, behavior:'smooth'});
-      return;
-    }
+    if (act === 'edit'){ returnToStock = null; startEdit(item); return; }
     if (act === 'status'){
       const order = ['ของอยู่โกดัง','กำลังส่ง','ส่งแล้ว'];
       const next = order[(order.indexOf(item.status)+1) % order.length];
@@ -1382,7 +1403,7 @@
 
     $('btnReload').addEventListener('click', async ()=>{ await loadAll(); if (Array.isArray(CFG.AUTO_SYNC_SHEETS) && CFG.AUTO_SYNC_SHEETS.length){ await autoSyncSheets({silent:false}); await loadAll(); } });
     $('btnClearForm').addEventListener('click', clearDeliveryForm);
-    $('btnCancelEdit').addEventListener('click', clearDeliveryForm);
+    $('btnCancelEdit').addEventListener('click', ()=>{ clearDeliveryForm(); goBackToStock(); });
     $('deliveryForm').addEventListener('submit', handleSaveDelivery);
     $('entryList').addEventListener('click', handleEntryListClick);
 
