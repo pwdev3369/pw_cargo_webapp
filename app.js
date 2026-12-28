@@ -435,7 +435,6 @@
           </div>
         </div>
         <div class="item-actions">
-          <button class="btn btn-sm" data-act="status" data-id="${esc(d.id)}">เปลี่ยนสถานะ</button>
           <button class="btn btn-sm" data-act="edit" data-id="${esc(d.id)}">แก้ไข</button>
           <button class="btn btn-sm btn-danger" data-act="del" data-id="${esc(d.id)}">ลบ</button>
         </div>
